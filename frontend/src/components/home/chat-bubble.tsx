@@ -6,7 +6,6 @@ import { useState } from 'react'
 import { Dialog, DialogContent, DialogDescription } from '../ui/dialog'
 import ReactPlayer from 'react-player'
 import ChatAvatarActions from './chat-avatar-actions'
-import { Bot } from 'lucide-react'
 
 type ChatBubbleProps = {
   message: IMessage
@@ -25,8 +24,7 @@ const ChatBubble = ({ me, message, previousMessage }: ChatBubbleProps) => {
   const isGroup = selectedConversation?.is_group
   const myId = me?.id
   const fromMe = (message.sender?.id || message.sender_id) === myId
-  const fromAI = message.sender_name === 'ChatGPT'
-  const bgClass = fromMe ? 'bg-green-chat' : !fromAI ? 'bg-white dark:bg-gray-primary' : 'bg-blue-500 text-white'
+  const bgClass = fromMe ? 'bg-green-chat' : 'bg-white dark:bg-gray-primary'
 
   const [open, setOpen] = useState(false)
 
@@ -44,10 +42,9 @@ const ChatBubble = ({ me, message, previousMessage }: ChatBubbleProps) => {
       <>
         <DateIndicator message={message} previousMessage={previousMessage} />
         <div className="flex gap-1 w-2/3">
-          <ChatBubbleAvatar isGroup={isGroup} isMember={isMember} message={message} fromAI={fromAI} />
+          <ChatBubbleAvatar isGroup={isGroup} isMember={isMember} message={message} />
           <div className={`flex flex-col z-20 max-w-fit px-2 pt-1 rounded-md shadow-md relative ${bgClass}`}>
-            {!fromAI && <OtherMessageIndicator />}
-            {fromAI && <Bot size={16} className="absolute bottom-[2px] left-2" />}
+            <OtherMessageIndicator />
             {<ChatAvatarActions message={message} me={me} />}
             {renderMessageContent()}
             {open && <ImageDialog src={message.content} open={open} onClose={() => setOpen(false)} />}

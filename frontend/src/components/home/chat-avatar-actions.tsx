@@ -13,11 +13,9 @@ const ChatAvatarActions = ({ me, message }: ChatAvatarActionsProps) => {
   const { selectedConversation, setSelectedConversation } = useConversationStore()
 
   const isMember = selectedConversation?.participants.includes(message.sender?.id || '')
-  const fromAI = message.sender_name === 'ChatGPT'
   const isGroup = selectedConversation?.is_group
 
   const handleKickUser = async (e: React.MouseEvent) => {
-    if (fromAI) return
     e.stopPropagation()
     if (!selectedConversation || !message.sender?.id) return
     try {
@@ -37,7 +35,7 @@ const ChatAvatarActions = ({ me, message }: ChatAvatarActionsProps) => {
   }
 
   const handleCreateConversation = async () => {
-    if (fromAI || !message.sender?.id || !me?.id) return
+    if (!message.sender?.id || !me?.id) return
 
     try {
       // Check if DM conversation already exists
@@ -110,7 +108,7 @@ const ChatAvatarActions = ({ me, message }: ChatAvatarActionsProps) => {
     >
       {isGroup && message.sender_name}
 
-      {!isMember && !fromAI && isGroup && <Ban size={16} className="text-red-500" />}
+      {!isMember && isGroup && <Ban size={16} className="text-red-500" />}
       {isGroup && isMember && selectedConversation?.admin_id === me?.id && (
         <LogOut size={16} className="text-red-500 opacity-0 group-hover:opacity-100" onClick={handleKickUser} />
       )}
