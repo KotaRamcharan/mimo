@@ -27,3 +27,4 @@ export default function MessageBubble({ message, currentUser }: Props) {
     </div>
   )
 }
+

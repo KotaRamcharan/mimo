@@ -12,23 +12,8 @@ export default function LoginPage({ onLogin }: Props) {
   const [password, setPassword] = useState('')
   const [name, setName] = useState('')
   const [loading, setLoading] = useState(false)
-  const [demoLoading, setDemoLoading] = useState<'alice' | 'bob' | null>(null)
   const [error, setError] = useState('')
   const [success, setSuccess] = useState('')
-
-  async function handleDemoLogin(user: 'alice' | 'bob') {
-    setDemoLoading(user)
-    setError('')
-    try {
-      const loggedIn = await api.demoLogin(user)
-      localStorage.setItem('currentUser', JSON.stringify(loggedIn))
-      onLogin(loggedIn)
-    } catch (err: any) {
-      setError(err.message || 'Demo login failed')
-    } finally {
-      setDemoLoading(null)
-    }
-  }
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault()
@@ -68,37 +53,9 @@ export default function LoginPage({ onLogin }: Props) {
         <h1 className="login-title">WhatsApp Clone</h1>
         <p className="login-subtitle">Connect and chat with anyone</p>
 
-        {/* Demo login */}
-        <div className="demo-section">
-          <div className="demo-label">Quick Demo Access</div>
-          <div className="demo-buttons">
-            <button
-              className="demo-btn"
-              onClick={() => handleDemoLogin('alice')}
-              disabled={!!demoLoading || loading}
-            >
-              {demoLoading === 'alice' ? '...' : '👩 Login as Alice'}
-            </button>
-            <button
-              className="demo-btn"
-              onClick={() => handleDemoLogin('bob')}
-              disabled={!!demoLoading || loading}
-            >
-              {demoLoading === 'bob' ? '...' : '👨 Login as Bob'}
-            </button>
-          </div>
-        </div>
-
-        {/* Divider */}
-        <div className="login-divider">
-          <div className="login-divider-line" />
-          <span className="login-divider-text">or {mode === 'login' ? 'sign in' : 'sign up'} with email</span>
-          <div className="login-divider-line" />
-        </div>
-
         {/* Error / Success */}
-        {error && <div className="form-error" style={{ marginBottom: 14 }}>{error}</div>}
-        {success && <div className="form-success" style={{ marginBottom: 14 }}>{success}</div>}
+        {error && <div className="form-error">{error}</div>}
+        {success && <div className="form-success">{success}</div>}
 
         {/* Form */}
         <form className="login-form" onSubmit={handleSubmit}>

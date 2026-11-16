@@ -86,3 +86,4 @@ export default function NewChatModal({ currentUser, onClose, onConversationCreat
     </div>
   )
 }
+

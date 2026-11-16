@@ -131,3 +131,4 @@ export default function ChatWindow({ conversation, currentUser }: Props) {
     </div>
   )
 }
+

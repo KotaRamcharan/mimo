@@ -38,3 +38,4 @@ export default function ChatPage({ currentUser, onLogout }: Props) {
     </div>
   )
 }
+
