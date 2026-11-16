@@ -4,69 +4,31 @@ import { supabaseAdmin } from '../config.js'
 export const conversationsRouter = Router()
 
 /**
- * Create a new conversation and its participants
+ * Get all conversations for a user
+ * GET /api/conversations?userId=...
  */
-conversationsRouter.post('/', async (req: Request, res: Response) => {
-  const { isGroup, groupName, groupImage, adminId, participants } = req.body
+conversationsRouter.get('/', async (req: Request, res: Response) => {
+  const userId = req.query.userId as string
 
-  if (!participants || !Array.isArray(participants) || participants.length === 0) {
-    return res.status(400).json({ error: 'Participants array is required' })
+  if (!userId) {
+    return res.status(400).json({ error: 'userId query parameter is required' })
   }
 
   try {
-    // 1. Insert conversation
-    const { data: conv, error: convError } = await supabaseAdmin
-      .from('conversations')
-      .insert({
-        is_group: !!isGroup,
-        group_name: isGroup ? groupName : null,
-        group_image: isGroup ? groupImage : null,
-        admin_id: isGroup ? adminId : null,
-      })
-      .select()
-      .single()
-
-    if (convError) throw convError
-
-    // 2. Insert participants
-    const participantRows = participants.map((uid: string) => ({
-      conversation_id: conv.id,
-      user_id: uid,
-    }))
-
-    const { error: partError } = await supabaseAdmin
-      .from('conversation_participants')
-      .insert(participantRows)
-
-    if (partError) throw partError
-
-    return res.status(201).json({ conversation: conv })
-  } catch (err: any) {
-    console.error('Error creating conversation:', err)
-    return res.status(500).json({ error: err.message || 'Failed to create conversation' })
-  }
-})
-
-/**
- * Get conversations for a specific user
- */
-conversationsRouter.get('/user/:userId', async (req: Request, res: Response) => {
-  const { userId } = req.params
-
-  try {
+    // 1. Get conversation IDs for user
     const { data: participantRows, error: pErr } = await supabaseAdmin
       .from('conversation_participants')
       .select('conversation_id')
       .eq('user_id', userId)
 
     if (pErr) throw pErr
-
     if (!participantRows || participantRows.length === 0) {
       return res.json({ conversations: [] })
     }
 
     const convIds = participantRows.map((r) => r.conversation_id)
 
+    // 2. Fetch conversations with participants and messages
     const { data: convData, error: cErr } = await supabaseAdmin
       .from('conversations')
       .select(`
@@ -78,9 +40,96 @@ conversationsRouter.get('/user/:userId', async (req: Request, res: Response) => 
 
     if (cErr) throw cErr
 
-    return res.json({ conversations: convData || [] })
+    // 3. Collect other user details for DMs
+    const allUsersResult = await supabaseAdmin.from('users').select('*')
+    const userMap = new Map((allUsersResult.data || []).map((u) => [u.id, u]))
+
+    const result = (convData || []).map((conv: any) => {
+      const participants = (conv.conversation_participants || []).map((p: any) => p.user_id)
+      const otherUserId = conv.is_group ? null : participants.find((id: string) => id !== userId)
+      const otherUser = otherUserId ? userMap.get(otherUserId) : null
+
+      const msgs = conv.messages || []
+      const lastMessage = msgs.length > 0
+        ? msgs.reduce((a: any, b: any) => (new Date(a.created_at) > new Date(b.created_at) ? a : b))
+        : null
+
+      return {
+        id: conv.id,
+        is_group: conv.is_group,
+        group_name: conv.group_name,
+        group_image: conv.group_image,
+        name: conv.is_group ? conv.group_name : (otherUser?.name || otherUser?.email?.split('@')[0] || 'User'),
+        image: conv.is_group ? conv.group_image : (otherUser?.image || null),
+        is_online: otherUser?.is_online || false,
+        participants,
+        last_message: lastMessage,
+      }
+    })
+
+    return res.json({ conversations: result })
   } catch (err: any) {
+    console.error('Error fetching conversations:', err)
     return res.status(500).json({ error: err.message })
   }
 })
 
+/**
+ * Create or get conversation
+ * POST /api/conversations
+ */
+conversationsRouter.post('/', async (req: Request, res: Response) => {
+  const { user1Id, user2Id, participants, isGroup, groupName, groupImage } = req.body
+
+  const allParticipants = participants || [user1Id, user2Id].filter(Boolean)
+
+  if (allParticipants.length < 2) {
+    return res.status(400).json({ error: 'At least 2 participants required' })
+  }
+
+  try {
+    // If direct chat, check if conversation already exists
+    if (!isGroup && allParticipants.length === 2) {
+      const [u1, u2] = allParticipants
+      const { data: p1 } = await supabaseAdmin.from('conversation_participants').select('conversation_id').eq('user_id', u1)
+      const { data: p2 } = await supabaseAdmin.from('conversation_participants').select('conversation_id').eq('user_id', u2)
+
+      const ids1 = new Set((p1 || []).map((r) => r.conversation_id))
+      const commonId = (p2 || []).find((r) => ids1.has(r.conversation_id))?.conversation_id
+
+      if (commonId) {
+        const { data: existingConv } = await supabaseAdmin.from('conversations').select('*').eq('id', commonId).single()
+        if (existingConv && !existingConv.is_group) {
+          return res.json({ conversation: existingConv })
+        }
+      }
+    }
+
+    // Create new conversation
+    const { data: newConv, error: cErr } = await supabaseAdmin
+      .from('conversations')
+      .insert({
+        is_group: !!isGroup,
+        group_name: isGroup ? groupName : null,
+        group_image: isGroup ? groupImage : null,
+      })
+      .select()
+      .single()
+
+    if (cErr) throw cErr
+
+    // Add participants
+    const rows = allParticipants.map((uid: string) => ({
+      conversation_id: newConv.id,
+      user_id: uid,
+    }))
+
+    const { error: pErr } = await supabaseAdmin.from('conversation_participants').insert(rows)
+    if (pErr) throw pErr
+
+    return res.status(201).json({ conversation: newConv })
+  } catch (err: any) {
+    console.error('Error creating conversation:', err)
+    return res.status(500).json({ error: err.message })
+  }
+})

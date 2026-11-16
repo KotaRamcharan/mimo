@@ -1,45 +1,35 @@
-import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom'
-import { ThemeProvider } from '@/providers/theme-provider'
-import { AuthProvider, useAuth } from '@/context/AuthContext'
-import { Toaster } from 'react-hot-toast'
-import HomePage from '@/pages/HomePage'
-import LoginPage from '@/pages/LoginPage'
-import VideoCallPage from '@/pages/VideoCallPage'
+import { useState } from 'react'
+import { User } from './types'
+import LoginPage from './pages/LoginPage'
+import ChatPage from './pages/ChatPage'
 
-const ProtectedRoute = ({ children }: { children: React.ReactNode }) => {
-  const { user, isLoading } = useAuth()
-  if (isLoading) return <div className="flex items-center justify-center h-screen">Loading...</div>
-  if (!user) return <Navigate to="/login" replace />
-  return <>{children}</>
-}
-
-const PublicRoute = ({ children }: { children: React.ReactNode }) => {
-  const { user, isLoading } = useAuth()
-  if (isLoading) return <div className="flex items-center justify-center h-screen">Loading...</div>
-  if (user) return <Navigate to="/" replace />
-  return <>{children}</>
-}
-
-function AppRoutes() {
-  return (
-    <Routes>
-      <Route path="/login" element={<PublicRoute><LoginPage /></PublicRoute>} />
-      <Route path="/" element={<ProtectedRoute><HomePage /></ProtectedRoute>} />
-      <Route path="/video-call" element={<ProtectedRoute><VideoCallPage /></ProtectedRoute>} />
-    </Routes>
-  )
+// Read user from localStorage on first load
+function getStoredUser(): User | null {
+  try {
+    const raw = localStorage.getItem('currentUser')
+    if (!raw) return null
+    return JSON.parse(raw) as User
+  } catch {
+    return null
+  }
 }
 
 export default function App() {
-  return (
-    <BrowserRouter>
-      <ThemeProvider attribute="class" defaultTheme="system" enableSystem disableTransitionOnChange>
-        <AuthProvider>
-          <AppRoutes />
-          <Toaster />
-        </AuthProvider>
-      </ThemeProvider>
-    </BrowserRouter>
-  )
-}
+  const [currentUser, setCurrentUser] = useState<User | null>(getStoredUser)
 
+  function handleLogin(user: User) {
+    localStorage.setItem('currentUser', JSON.stringify(user))
+    setCurrentUser(user)
+  }
+
+  function handleLogout() {
+    localStorage.removeItem('currentUser')
+    setCurrentUser(null)
+  }
+
+  if (!currentUser) {
+    return <LoginPage onLogin={handleLogin} />
+  }
+
+  return <ChatPage currentUser={currentUser} onLogout={handleLogout} />
+}
