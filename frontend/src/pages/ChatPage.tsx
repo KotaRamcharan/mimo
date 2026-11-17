@@ -12,7 +12,7 @@ export default function ChatPage({ currentUser, onLogout }: Props) {
   const [selectedConversation, setSelectedConversation] = useState<Conversation | null>(null)
 
   return (
-    <div className="app-container">
+    <div className={`app-container ${selectedConversation ? 'chat-open' : ''}`}>
       <Sidebar
         currentUser={currentUser}
         selectedConvId={selectedConversation?.id || null}
@@ -25,6 +25,7 @@ export default function ChatPage({ currentUser, onLogout }: Props) {
           key={selectedConversation.id}
           conversation={selectedConversation}
           currentUser={currentUser}
+          onBack={() => setSelectedConversation(null)}
         />
       ) : (
         <div className="chat-placeholder">

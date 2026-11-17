@@ -88,6 +88,8 @@ conversationsRouter.post('/', async (req: Request, res: Response) => {
   }
 
   try {
+    let targetConv = null
+
     // If direct chat, check if conversation already exists
     if (!isGroup && allParticipants.length === 2) {
       const [u1, u2] = allParticipants
@@ -100,34 +102,54 @@ conversationsRouter.post('/', async (req: Request, res: Response) => {
       if (commonId) {
         const { data: existingConv } = await supabaseAdmin.from('conversations').select('*').eq('id', commonId).single()
         if (existingConv && !existingConv.is_group) {
-          return res.json({ conversation: existingConv })
+          targetConv = existingConv
         }
       }
     }
 
-    // Create new conversation
-    const { data: newConv, error: cErr } = await supabaseAdmin
-      .from('conversations')
-      .insert({
-        is_group: !!isGroup,
-        group_name: isGroup ? groupName : null,
-        group_image: isGroup ? groupImage : null,
-      })
-      .select()
-      .single()
+    if (!targetConv) {
+      // Create new conversation
+      const { data: newConv, error: cErr } = await supabaseAdmin
+        .from('conversations')
+        .insert({
+          is_group: !!isGroup,
+          group_name: isGroup ? groupName : null,
+          group_image: isGroup ? groupImage : null,
+        })
+        .select()
+        .single()
 
-    if (cErr) throw cErr
+      if (cErr) throw cErr
 
-    // Add participants
-    const rows = allParticipants.map((uid: string) => ({
-      conversation_id: newConv.id,
-      user_id: uid,
-    }))
+      // Add participants
+      const rows = allParticipants.map((uid: string) => ({
+        conversation_id: newConv.id,
+        user_id: uid,
+      }))
 
-    const { error: pErr } = await supabaseAdmin.from('conversation_participants').insert(rows)
-    if (pErr) throw pErr
+      const { error: pErr } = await supabaseAdmin.from('conversation_participants').insert(rows)
+      if (pErr) throw pErr
 
-    return res.status(201).json({ conversation: newConv })
+      targetConv = newConv
+    }
+
+    // Format conversation with other user info so client receives complete object
+    const otherUserId = allParticipants.find((id: string) => id !== user1Id) || allParticipants[1]
+    const { data: otherUser } = await supabaseAdmin.from('users').select('*').eq('id', otherUserId).single()
+
+    const formattedConv = {
+      id: targetConv.id,
+      is_group: targetConv.is_group,
+      group_name: targetConv.group_name,
+      group_image: targetConv.group_image,
+      name: targetConv.is_group ? targetConv.group_name : (otherUser?.name || otherUser?.email?.split('@')[0] || 'User'),
+      image: targetConv.is_group ? targetConv.group_image : (otherUser?.image || null),
+      is_online: otherUser?.is_online || false,
+      participants: allParticipants,
+      last_message: null,
+    }
+
+    return res.status(200).json({ conversation: formattedConv })
   } catch (err: any) {
     console.error('Error creating conversation:', err)
     return res.status(500).json({ error: err.message })

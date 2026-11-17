@@ -57,10 +57,11 @@ export default function Sidebar({
       return [conv, ...prev]
     })
     onSelectConversation(conv)
+    loadConversations()
   }
 
   const filtered = conversations.filter((c) =>
-    c.name.toLowerCase().includes(search.toLowerCase())
+    (c.name || '').toLowerCase().includes(search.toLowerCase())
   )
 
   return (

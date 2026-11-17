@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useState } from 'react'
 import { api } from '../services/api'
 import { User, Conversation } from '../types'
 
@@ -13,32 +13,52 @@ function getAvatarUrl(user: User): string {
 }
 
 export default function NewChatModal({ currentUser, onClose, onConversationCreated }: Props) {
-  const [users, setUsers] = useState<User[]>([])
-  const [loading, setLoading] = useState(true)
-  const [creating, setCreating] = useState<string | null>(null)
+  const [searchEmail, setSearchEmail] = useState('')
+  const [searchedUser, setSearchedUser] = useState<User | null>(null)
+  const [searching, setSearching] = useState(false)
+  const [error, setError] = useState('')
+  const [connecting, setConnecting] = useState(false)
 
-  useEffect(() => {
-    api.getUsers(currentUser.id)
-      .then(setUsers)
-      .catch(console.error)
-      .finally(() => setLoading(false))
-  }, [currentUser.id])
+  async function handleSearch(e: React.FormEvent) {
+    e.preventDefault()
+    const email = searchEmail.trim()
+    if (!email) return
 
-  async function handleSelectUser(user: User) {
-    if (creating) return
-    setCreating(user.id)
+    if (email.toLowerCase() === currentUser.email.toLowerCase()) {
+      setError("You cannot start a chat with yourself.")
+      setSearchedUser(null)
+      return
+    }
+
+    setSearching(true)
+    setError('')
+    setSearchedUser(null)
+
+    try {
+      const user = await api.searchUserByEmail(email, currentUser.id)
+      setSearchedUser(user)
+    } catch (err: any) {
+      setError(err.message || 'No user found with that email.')
+    } finally {
+      setSearching(false)
+    }
+  }
+
+  async function handleConnect(user: User) {
+    if (connecting) return
+    setConnecting(true)
+    setError('')
+
     try {
       const conv = await api.createConversation(currentUser.id, user.id)
       onConversationCreated(conv)
       onClose()
     } catch (err: any) {
-      alert('Failed to create conversation: ' + (err.message || 'Unknown error'))
-    } finally {
-      setCreating(null)
+      setError('Failed to connect: ' + (err.message || 'Unknown error'))
+      setConnecting(false)
     }
   }
 
-  // Close on overlay click
   function handleOverlayClick(e: React.MouseEvent<HTMLDivElement>) {
     if (e.target === e.currentTarget) onClose()
   }
@@ -47,43 +67,64 @@ export default function NewChatModal({ currentUser, onClose, onConversationCreat
     <div className="modal-overlay" onClick={handleOverlayClick}>
       <div className="modal-box">
         <div className="modal-header">
-          <span className="modal-title">New Chat</span>
+          <span className="modal-title">Add Friend / New Chat</span>
           <button className="modal-close-btn" onClick={onClose}>✕</button>
         </div>
 
-        <div className="modal-body">
-          {loading && <div className="modal-loading">Loading users...</div>}
+        {/* Search by registered email */}
+        <form className="modal-search-form" onSubmit={handleSearch}>
+          <input
+            className="modal-search-input"
+            type="email"
+            placeholder="Search friend by email..."
+            value={searchEmail}
+            onChange={(e) => setSearchEmail(e.target.value)}
+            autoFocus
+          />
+          <button className="modal-search-btn" type="submit" disabled={searching || !searchEmail.trim()}>
+            {searching ? '...' : 'Search'}
+          </button>
+        </form>
 
-          {!loading && users.length === 0 && (
-            <div className="modal-empty">No other users found.</div>
+        <div className="modal-body">
+          {error && <div className="modal-error">{error}</div>}
+
+          {searching && <div className="modal-loading">Searching registered users...</div>}
+
+          {!searching && searchedUser && (
+            <div className="search-result-card">
+              <div className="search-result-info">
+                <img
+                  className="user-list-avatar"
+                  src={getAvatarUrl(searchedUser)}
+                  alt={searchedUser.name}
+                  onError={(e) => {
+                    (e.target as HTMLImageElement).src =
+                      `https://api.dicebear.com/7.x/initials/svg?seed=${searchedUser.name}`
+                  }}
+                />
+                <div>
+                  <div className="user-list-name">{searchedUser.name}</div>
+                  <div className="user-list-email">{searchedUser.email}</div>
+                </div>
+              </div>
+              <button
+                className="connect-btn"
+                onClick={() => handleConnect(searchedUser)}
+                disabled={connecting}
+              >
+                {connecting ? 'Connecting...' : '💬 Chat Now'}
+              </button>
+            </div>
           )}
 
-          {!loading && users.map((user) => (
-            <div
-              key={user.id}
-              className="user-list-item"
-              onClick={() => handleSelectUser(user)}
-            >
-              <img
-                className="user-list-avatar"
-                src={getAvatarUrl(user)}
-                alt={user.name}
-                onError={(e) => {
-                  (e.target as HTMLImageElement).src =
-                    `https://api.dicebear.com/7.x/initials/svg?seed=${user.name}`
-                }}
-              />
-              <div>
-                <div className="user-list-name">
-                  {creating === user.id ? 'Opening...' : user.name}
-                </div>
-                <div className="user-list-email">{user.email}</div>
-              </div>
+          {!searching && !searchedUser && !error && (
+            <div className="modal-empty">
+              <p>Type your friend&apos;s registered email above to find and connect with them.</p>
             </div>
-          ))}
+          )}
         </div>
       </div>
     </div>
   )
 }
-

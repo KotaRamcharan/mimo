@@ -46,6 +46,16 @@ export const api = {
     return data.users || []
   },
 
+  async searchUserByEmail(email: string, excludeId?: string): Promise<User> {
+    const url = excludeId
+      ? `${API_BASE}/users/search?email=${encodeURIComponent(email)}&excludeId=${encodeURIComponent(excludeId)}`
+      : `${API_BASE}/users/search?email=${encodeURIComponent(email)}`
+    const res = await fetch(url)
+    const data = await res.json()
+    if (!res.ok) throw new Error(data.error || 'User not found')
+    return data.user
+  },
+
   // Conversations
   async getConversations(userId: string): Promise<Conversation[]> {
     const res = await fetch(`${API_BASE}/conversations?userId=${userId}`)

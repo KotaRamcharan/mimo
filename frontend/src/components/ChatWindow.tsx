@@ -6,13 +6,14 @@ import MessageBubble from './MessageBubble'
 interface Props {
   conversation: Conversation
   currentUser: User
+  onBack?: () => void
 }
 
 function getAvatarUrl(name: string, image?: string | null): string {
   return image || `https://api.dicebear.com/7.x/avataaars/svg?seed=${name}`
 }
 
-export default function ChatWindow({ conversation, currentUser }: Props) {
+export default function ChatWindow({ conversation, currentUser, onBack }: Props) {
   const [messages, setMessages] = useState<Message[]>([])
   const [loading, setLoading] = useState(true)
   const [inputText, setInputText] = useState('')
@@ -69,6 +70,11 @@ export default function ChatWindow({ conversation, currentUser }: Props) {
     <div className="chat-window">
       {/* Header */}
       <div className="chat-header">
+        {onBack && (
+          <button className="chat-back-btn" onClick={onBack} title="Back to chats">
+            ←
+          </button>
+        )}
         <img
           className="chat-header-avatar"
           src={getAvatarUrl(conversation.name, conversation.image)}
