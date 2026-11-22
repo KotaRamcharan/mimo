@@ -1,6 +1,7 @@
 import { User, Conversation, Message } from '../types'
 
-const API_BASE = import.meta.env.VITE_API_URL || '/api'
+const DEFAULT_BACKEND_URL = 'https://mimo-backend-8gcp.onrender.com'
+const API_BASE = import.meta.env.VITE_API_URL || (import.meta.env.PROD ? `${DEFAULT_BACKEND_URL}/api` : '/api')
 
 export const api = {
   // Auth

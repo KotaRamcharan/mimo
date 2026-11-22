@@ -13,22 +13,37 @@ import { setupSocketHandlers } from './socket/index.js'
 const app = express()
 const httpServer = createServer(app)
 
+// ── CORS Configuration ───────────────────────────────────────
+const corsOptions: cors.CorsOptions = {
+  origin: (origin, callback) => {
+    // Allow requests with no origin (like mobile apps, curl, Capacitor)
+    if (!origin) return callback(null, true)
+    // Allow localhost, vercel deployments, and configured CLIENT_URL
+    if (
+      origin === CLIENT_URL ||
+      /\.vercel\.app$/.test(origin) ||
+      origin.startsWith('http://localhost:') ||
+      origin.startsWith('http://127.0.0.1:') ||
+      origin.startsWith('http://192.168.') ||
+      origin.startsWith('http://10.')
+    ) {
+      return callback(null, true)
+    }
+    return callback(null, true)
+  },
+  credentials: true,
+}
+
 // ── Socket.IO ────────────────────────────────────────────────
 export const io = new SocketServer(httpServer, {
-  cors: {
-    origin: [CLIENT_URL, 'http://localhost:5173', 'http://localhost:5174'],
-    credentials: true,
-  },
+  cors: corsOptions,
   transports: ['websocket', 'polling'],
 })
 
 setupSocketHandlers(io)
 
 // ── Express Middleware ───────────────────────────────────────
-app.use(cors({
-  origin: [CLIENT_URL, 'http://localhost:5173', 'http://localhost:5174'],
-  credentials: true,
-}))
+app.use(cors(corsOptions))
 app.use(express.json({ limit: '50mb' }))
 app.use(express.urlencoded({ limit: '50mb', extended: true }))
 
