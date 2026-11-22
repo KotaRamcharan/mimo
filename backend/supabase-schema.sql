@@ -1,5 +1,5 @@
 -- ==============================================================
--- WHATSAPP CLONE: IDEMPOTENT SUPABASE SQL SCHEMA
+-- MIMO: IDEMPOTENT SUPABASE SQL SCHEMA
 -- (Safe to run multiple times without 42710 policy errors)
 -- ==============================================================
 

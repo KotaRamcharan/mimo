@@ -50,7 +50,7 @@ export default function LoginPage({ onLogin }: Props) {
         <div className="login-logo">
           <span className="login-logo-icon">💬</span>
         </div>
-        <h1 className="login-title">WhatsApp Clone</h1>
+        <h1 className="login-title">Mimo</h1>
         <p className="login-subtitle">Connect and chat with anyone</p>
 
         {/* Error / Success */}

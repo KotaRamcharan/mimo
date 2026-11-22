@@ -1,7 +1,7 @@
 {
-  "name": "whatsapp-clone-backend",
+  "name": "mimo-backend",
   "version": "1.0.0",
-  "description": "WhatsApp Clone Express Backend with Supabase Admin",
+  "description": "Mimo Express Backend with Supabase Admin",
   "main": "dist/server.js",
   "type": "module",
   "scripts": {
@@ -13,7 +13,8 @@
     "@supabase/supabase-js": "^2.43.0",
     "cors": "^2.8.5",
     "dotenv": "^16.4.5",
-    "express": "^4.19.2"
+    "express": "^4.19.2",
+    "socket.io": "^4.8.4"
   },
   "devDependencies": {
     "@types/cors": "^2.8.17",
@@ -23,4 +24,3 @@
     "typescript": "^5.3.3"
   }
 }
-

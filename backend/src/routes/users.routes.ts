@@ -42,11 +42,10 @@ usersRouter.get('/search', async (req: Request, res: Response) => {
     const { data, error } = await supabaseAdmin
       .from('users')
       .select('*')
-      .ilike('email', email)   // case-insensitive match
+      .ilike('email', email)
 
     if (error) throw error
 
-    // Filter out the searching user themselves
     const result = (data || []).filter((u: any) => u.id !== excludeId)
 
     if (result.length === 0) {
@@ -54,6 +53,69 @@ usersRouter.get('/search', async (req: Request, res: Response) => {
     }
 
     return res.json({ user: result[0] })
+  } catch (err: any) {
+    return res.status(500).json({ error: err.message })
+  }
+})
+
+/**
+ * Update user profile
+ * PUT /api/users/profile
+ */
+usersRouter.put('/profile', async (req: Request, res: Response) => {
+  const { id, name, about, image, settings } = req.body
+
+  if (!id) {
+    return res.status(400).json({ error: 'User id is required' })
+  }
+
+  try {
+    const updateData: Record<string, any> = {}
+    if (name !== undefined) updateData.name = name
+    if (about !== undefined) updateData.about = about
+    if (image !== undefined) updateData.image = image
+
+    const { data: updatedUser, error: uErr } = await supabaseAdmin
+      .from('users')
+      .update(updateData)
+      .eq('id', id)
+      .select()
+      .single()
+
+    if (uErr) throw uErr
+
+    // Update settings if provided
+    if (settings) {
+      await supabaseAdmin.from('user_settings').upsert({
+        user_id: id,
+        ...settings,
+        updated_at: new Date().toISOString(),
+      })
+    }
+
+    return res.json({ user: updatedUser })
+  } catch (err: any) {
+    return res.status(500).json({ error: err.message })
+  }
+})
+
+/**
+ * Get user settings
+ * GET /api/users/settings/:userId
+ */
+usersRouter.get('/settings/:userId', async (req: Request, res: Response) => {
+  const { userId } = req.params
+
+  try {
+    const { data, error } = await supabaseAdmin
+      .from('user_settings')
+      .select('*')
+      .eq('user_id', userId)
+      .maybeSingle()
+
+    if (error) throw error
+
+    return res.json({ settings: data || null })
   } catch (err: any) {
     return res.status(500).json({ error: err.message })
   }

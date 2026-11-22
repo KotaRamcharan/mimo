@@ -2,12 +2,14 @@ import { useEffect, useState } from 'react'
 import { api } from '../services/api'
 import { Conversation, User } from '../types'
 import NewChatModal from './NewChatModal'
+import ProfileModal from './ProfileModal'
 
 interface Props {
   currentUser: User
   selectedConvId: string | null
   onSelectConversation: (conv: Conversation) => void
   onLogout: () => void
+  onUserUpdated: (user: User) => void
 }
 
 function getAvatarUrl(name: string, image?: string | null): string {
@@ -29,10 +31,15 @@ export default function Sidebar({
   selectedConvId,
   onSelectConversation,
   onLogout,
+  onUserUpdated,
 }: Props) {
   const [conversations, setConversations] = useState<Conversation[]>([])
   const [search, setSearch] = useState('')
+  const [showSearch, setShowSearch] = useState(false)
+  const [showMenu, setShowMenu] = useState(false)
   const [showModal, setShowModal] = useState(false)
+  const [showProfileModal, setShowProfileModal] = useState(false)
+  const [activeFilter, setActiveFilter] = useState<'all' | 'unread'>('all')
   const [loading, setLoading] = useState(true)
 
   function loadConversations() {
@@ -45,7 +52,6 @@ export default function Sidebar({
 
   useEffect(() => {
     loadConversations()
-    // Refresh every 5 seconds for live updates
     const interval = setInterval(loadConversations, 5000)
     return () => clearInterval(interval)
   }, [currentUser.id])
@@ -60,46 +66,131 @@ export default function Sidebar({
     loadConversations()
   }
 
-  const filtered = conversations.filter((c) =>
-    (c.name || '').toLowerCase().includes(search.toLowerCase())
-  )
+  const filtered = conversations.filter((c) => {
+    const matchesSearch = (c.name || '').toLowerCase().includes(search.toLowerCase())
+    if (!matchesSearch) return false
+
+    if (activeFilter === 'unread') {
+      return (c as any).unread_count && (c as any).unread_count > 0
+    }
+    return true
+  })
 
   return (
-    <div className="sidebar">
+    <div className="sidebar" onClick={() => setShowMenu(false)}>
       {/* Header */}
       <div className="sidebar-header">
-        <div className="sidebar-header-user">
+        <div
+          className="sidebar-header-user clickable"
+          onClick={() => setShowProfileModal(true)}
+          title="Click to open Settings & Profile"
+        >
           <img
             className="sidebar-avatar"
             src={getAvatarUrl(currentUser.name, currentUser.image)}
             alt={currentUser.name}
             onError={(e) => {
-              (e.target as HTMLImageElement).src =
-                `https://api.dicebear.com/7.x/initials/svg?seed=${currentUser.name}`
+              (e.target as HTMLImageElement).src = `https://api.dicebear.com/7.x/initials/svg?seed=${currentUser.name}`
             }}
           />
-          <span className="sidebar-username">{currentUser.name}</span>
         </div>
-        <button className="sidebar-logout-btn" onClick={onLogout}>
-          Logout
+
+        <div className="sidebar-header-actions">
+          <button
+            className="sidebar-icon-btn"
+            onClick={() => setShowModal(true)}
+            title="New Chat / Add Friend"
+          >
+            ✏️
+          </button>
+          <button
+            className={`sidebar-icon-btn ${showSearch ? 'active' : ''}`}
+            onClick={() => {
+              setShowSearch(!showSearch)
+              if (showSearch) setSearch('')
+            }}
+            title="Search conversations"
+          >
+            🔍
+          </button>
+          <button
+            className={`sidebar-icon-btn ${showMenu ? 'active' : ''}`}
+            onClick={(e) => {
+              e.stopPropagation()
+              setShowMenu(!showMenu)
+            }}
+            title="Menu"
+          >
+            ⋮
+          </button>
+
+          {showMenu && (
+            <div className="sidebar-menu-dropdown" onClick={(e) => e.stopPropagation()}>
+              <button
+                className="dropdown-menu-item"
+                onClick={() => {
+                  setShowMenu(false)
+                  setShowProfileModal(true)
+                }}
+              >
+                ⚙️ Settings & Profile
+              </button>
+              <button
+                className="dropdown-menu-item"
+                onClick={() => {
+                  setShowMenu(false)
+                  setShowModal(true)
+                }}
+              >
+                ✏️ New Chat
+              </button>
+              <div className="dropdown-divider" />
+              <button
+                className="dropdown-menu-item danger"
+                onClick={() => {
+                  setShowMenu(false)
+                  onLogout()
+                }}
+              >
+                🚪 Log out
+              </button>
+            </div>
+          )}
+        </div>
+      </div>
+
+      {/* Search (only shown when search icon is clicked) */}
+      {showSearch && (
+        <div className="sidebar-search">
+          <input
+            className="sidebar-search-input"
+            type="text"
+            placeholder="Search conversations..."
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+            autoFocus
+          />
+          {search && (
+            <button className="chat-search-clear" onClick={() => setSearch('')}>✕</button>
+          )}
+        </div>
+      )}
+
+      {/* Chat filters */}
+      <div className="sidebar-filters">
+        <button
+          className={`filter-chip ${activeFilter === 'all' ? 'active' : ''}`}
+          onClick={() => setActiveFilter('all')}
+        >
+          All
+        </button>
+        <button
+          className={`filter-chip ${activeFilter === 'unread' ? 'active' : ''}`}
+          onClick={() => setActiveFilter('unread')}
+        >
+          Unread
         </button>
       </div>
-
-      {/* Search */}
-      <div className="sidebar-search">
-        <input
-          className="sidebar-search-input"
-          type="text"
-          placeholder="Search conversations..."
-          value={search}
-          onChange={(e) => setSearch(e.target.value)}
-        />
-      </div>
-
-      {/* New chat button */}
-      <button className="new-chat-btn" onClick={() => setShowModal(true)}>
-        ✏️ New Chat
-      </button>
 
       {/* Conversation list */}
       <div className="conversation-list">
@@ -109,7 +200,11 @@ export default function Sidebar({
 
         {!loading && filtered.length === 0 && (
           <div className="sidebar-empty">
-            {search ? 'No conversations match your search.' : 'No conversations yet. Start a new chat!'}
+            {search
+              ? 'No conversations match your search.'
+              : activeFilter !== 'all'
+                ? `No ${activeFilter} chats found.`
+                : 'No conversations yet. Start a new chat!'}
           </div>
         )}
 
@@ -124,8 +219,7 @@ export default function Sidebar({
               src={getAvatarUrl(conv.name, conv.image)}
               alt={conv.name}
               onError={(e) => {
-                (e.target as HTMLImageElement).src =
-                  `https://api.dicebear.com/7.x/initials/svg?seed=${conv.name}`
+                (e.target as HTMLImageElement).src = `https://api.dicebear.com/7.x/initials/svg?seed=${conv.name}`
               }}
             />
 
@@ -136,11 +230,14 @@ export default function Sidebar({
               </div>
             </div>
 
-            <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-end', gap: 4 }}>
+            <div className="conv-meta">
               <span className="conv-time">
                 {formatTime(conv.last_message?.created_at)}
               </span>
               {conv.is_online && <span className="conv-online-dot" title="Online" />}
+              {(conv as any).unread_count > 0 && (
+                <span className="conv-unread-badge">{(conv as any).unread_count}</span>
+              )}
             </div>
           </div>
         ))}
@@ -154,7 +251,16 @@ export default function Sidebar({
           onConversationCreated={handleConversationCreated}
         />
       )}
+
+      {/* Settings & Profile modal */}
+      {showProfileModal && (
+        <ProfileModal
+          currentUser={currentUser}
+          onClose={() => setShowProfileModal(false)}
+          onUserUpdated={onUserUpdated}
+          onLogout={onLogout}
+        />
+      )}
     </div>
   )
 }
-

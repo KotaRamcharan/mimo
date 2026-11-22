@@ -56,6 +56,24 @@ export const api = {
     return data.user
   },
 
+  async updateProfile(payload: { id: string; name?: string; about?: string; image?: string; settings?: Record<string, any> }): Promise<User> {
+    const res = await fetch(`${API_BASE}/users/profile`, {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+    })
+    const data = await res.json()
+    if (!res.ok) throw new Error(data.error || 'Failed to update profile')
+    return data.user
+  },
+
+  async getSettings(userId: string): Promise<any> {
+    const res = await fetch(`${API_BASE}/users/settings/${userId}`)
+    const data = await res.json()
+    if (!res.ok) throw new Error(data.error || 'Failed to fetch settings')
+    return data.settings
+  },
+
   // Conversations
   async getConversations(userId: string): Promise<Conversation[]> {
     const res = await fetch(`${API_BASE}/conversations?userId=${userId}`)
@@ -104,6 +122,22 @@ export const api = {
     const data = await res.json()
     if (!res.ok) throw new Error(data.error || 'Failed to send message')
     return data.message
+  },
+
+  async uploadMedia(
+    fileName: string,
+    fileType: string,
+    base64Data: string,
+    userId?: string
+  ): Promise<{ url: string; fileName: string; fileType: string; size: number }> {
+    const res = await fetch(`${API_BASE}/upload`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ fileName, fileType, base64Data, userId }),
+    })
+    const data = await res.json()
+    if (!res.ok) throw new Error(data.error || 'Upload failed')
+    return data
   },
 }
 

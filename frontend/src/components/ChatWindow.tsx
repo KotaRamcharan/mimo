@@ -1,7 +1,11 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useRef, useState, useCallback } from 'react'
 import { api } from '../services/api'
-import { Conversation, Message, User } from '../types'
+import { Conversation, Message, User, TypingPayload, PresencePayload, Reaction } from '../types'
 import MessageBubble from './MessageBubble'
+import ForwardModal from './ForwardModal'
+import CallModal from './CallModal'
+import { useConversationSocket } from '../hooks/useSocket'
+import { sendSocketMessage, emitReact, emitEdit, emitDelete, emitStar, emitPin } from '../services/socket'
 
 interface Props {
   conversation: Conversation
@@ -13,65 +17,499 @@ function getAvatarUrl(name: string, image?: string | null): string {
   return image || `https://api.dicebear.com/7.x/avataaars/svg?seed=${name}`
 }
 
+function formatLastSeen(isoString: string | null | undefined): string {
+  if (!isoString) return 'Offline'
+  const date = new Date(isoString)
+  const now = new Date()
+  const diffMs = now.getTime() - date.getTime()
+  const diffMins = Math.floor(diffMs / 60000)
+  if (diffMins < 1) return 'Last seen just now'
+  if (diffMins < 60) return `Last seen ${diffMins}m ago`
+  if (diffMins < 1440) return `Last seen ${Math.floor(diffMins / 60)}h ago`
+  return `Last seen ${date.toLocaleDateString()}`
+}
+
+function generateClientId(): string {
+  return `${Date.now()}-${Math.random().toString(36).slice(2)}`
+}
+
 export default function ChatWindow({ conversation, currentUser, onBack }: Props) {
   const [messages, setMessages] = useState<Message[]>([])
   const [loading, setLoading] = useState(true)
   const [inputText, setInputText] = useState('')
   const [sending, setSending] = useState(false)
-  const bottomRef = useRef<HTMLDivElement>(null)
+  const [typingUsers, setTypingUsers] = useState<Map<string, string>>(new Map())
+  const [isOnline, setIsOnline] = useState(conversation.is_online ?? false)
+  const [lastSeen, setLastSeen] = useState<string | null>(conversation.last_seen ?? null)
+  const [replyTo, setReplyTo] = useState<Message | null>(null)
+  const [editingMessage, setEditingMessage] = useState<Message | null>(null)
+  const [forwardMessage, setForwardMessage] = useState<Message | null>(null)
+  const [pinnedMessage, setPinnedMessage] = useState<Message | null>(null)
+  const [searchQuery, setSearchQuery] = useState('')
+  const [showSearch, setShowSearch] = useState(false)
+  const [showChatMenu, setShowChatMenu] = useState(false)
+  const [contextMenu, setContextMenu] = useState<{ messageId: string; x: number; y: number } | null>(null)
 
-  // Load messages when conversation changes
+  // Media & Calls state
+  const [activeCall, setActiveCall] = useState<'voice' | 'video' | null>(null)
+  const [showAttachMenu, setShowAttachMenu] = useState(false)
+  const [isRecording, setIsRecording] = useState(false)
+  const [recordingSeconds, setRecordingSeconds] = useState(0)
+  const [uploadingMedia, setUploadingMedia] = useState(false)
+
+  const bottomRef = useRef<HTMLDivElement>(null)
+  const inputRef = useRef<HTMLInputElement>(null)
+  const mediaInputRef = useRef<HTMLInputElement>(null)
+  const docInputRef = useRef<HTMLInputElement>(null)
+  const mediaRecorderRef = useRef<MediaRecorder | null>(null)
+  const audioChunksRef = useRef<Blob[]>([])
+  const recordingTimerRef = useRef<any>(null)
+
+  // ── Draft auto-save / restore ────────────────────────────
+  useEffect(() => {
+    const savedDraft = localStorage.getItem(`draft_${conversation.id}`)
+    setInputText(savedDraft || '')
+  }, [conversation.id])
+
+  useEffect(() => {
+    if (!editingMessage) {
+      if (inputText.trim()) {
+        localStorage.setItem(`draft_${conversation.id}`, inputText)
+      } else {
+        localStorage.removeItem(`draft_${conversation.id}`)
+      }
+    }
+  }, [inputText, conversation.id, editingMessage])
+
+  // ── Load messages ────────────────────────────────────────
   useEffect(() => {
     setLoading(true)
     setMessages([])
+    setReplyTo(null)
+    setEditingMessage(null)
+    setSearchQuery('')
+    setShowSearch(false)
 
     api.getMessages(conversation.id)
-      .then(setMessages)
+      .then((msgs) => {
+        setMessages(msgs)
+        const pinned = msgs.find((m) => (m as any).is_pinned)
+        if (pinned) setPinnedMessage(pinned)
+      })
       .catch(console.error)
       .finally(() => setLoading(false))
   }, [conversation.id])
 
-  // Scroll to bottom whenever messages update
+  // ── Auto-scroll ──────────────────────────────────────────
   useEffect(() => {
     bottomRef.current?.scrollIntoView({ behavior: 'smooth' })
   }, [messages])
 
+  // ── Socket listener ──────────────────────────────────────
+  const { handleTyping, markRead } = useConversationSocket({
+    conversationId: conversation.id,
+    currentUserId: currentUser.id,
+
+    onNewMessage: useCallback((msg: Message) => {
+      setMessages((prev) => {
+        if (prev.find((m) => m.id === msg.id || m.client_id === msg.client_id)) return prev
+        return [...prev, msg]
+      })
+      markRead(conversation.id, [msg.id])
+    }, [conversation.id]),
+
+    onMessageStatus: useCallback(({ messageId, messageIds, status }) => {
+      const ids = messageIds || (messageId ? [messageId] : [])
+      setMessages((prev) => prev.map((m) => (ids.includes(m.id) ? { ...m, status: status as any } : m)))
+    }, []),
+
+    onTyping: useCallback(({ userId, userName, isTyping }: TypingPayload) => {
+      if (userId === currentUser.id) return
+      setTypingUsers((prev) => {
+        const next = new Map(prev)
+        if (isTyping) next.set(userId, userName)
+        else next.delete(userId)
+        return next
+      })
+    }, [currentUser.id]),
+
+    onPresence: useCallback(({ userId, isOnline: online, lastSeen: ls }: PresencePayload) => {
+      const otherUserId = conversation.participants.find((p) => p !== currentUser.id)
+      if (userId === otherUserId) {
+        setIsOnline(online)
+        if (!online && ls) setLastSeen(ls)
+        else if (online) setLastSeen(null)
+      }
+    }, [conversation.participants, currentUser.id]),
+
+    onReactions: useCallback(({ messageId, reactions }: { messageId: string; reactions: Reaction[] }) => {
+      setMessages((prev) => prev.map((m) => (m.id === messageId ? { ...m, reactions } : m)))
+    }, []),
+
+    onEdited: useCallback((updated: Message) => {
+      setMessages((prev) => prev.map((m) => (m.id === updated.id ? { ...m, ...updated } : m)))
+    }, []),
+
+    onDeleted: useCallback(({ messageId, forEveryone }: { messageId: string; forEveryone: boolean }) => {
+      if (forEveryone) {
+        setMessages((prev) =>
+          prev.map((m) =>
+            m.id === messageId
+              ? { ...m, is_deleted: true, deleted_for_everyone: true, content: '' }
+              : m
+          )
+        )
+      } else {
+        setMessages((prev) => prev.filter((m) => m.id !== messageId))
+      }
+    }, []),
+  })
+
+  // Mark all visible messages as read
+  useEffect(() => {
+    const unread = messages
+      .filter((m) => m.sender_id !== currentUser.id && m.status !== 'read')
+      .map((m) => m.id)
+    if (unread.length) markRead(conversation.id, unread)
+  }, [messages.length, conversation.id])
+
+  // ── Send text ────────────────────────────────────────────
   async function handleSend() {
     const text = inputText.trim()
     if (!text || sending) return
 
-    setSending(true)
+    if (editingMessage) {
+      setInputText('')
+      setEditingMessage(null)
+      emitEdit(editingMessage.id, conversation.id, text, (res) => {
+        if (!res.success) {
+          alert(res.error || 'Edit failed')
+          setInputText(text)
+          setEditingMessage(editingMessage)
+        }
+      })
+      return
+    }
+
+    const clientId = generateClientId()
+    const optimistic: Message = {
+      id: clientId,
+      client_id: clientId,
+      conversation_id: conversation.id,
+      sender_id: currentUser.id,
+      sender_name: currentUser.name,
+      content: text,
+      message_type: 'text',
+      status: 'pending',
+      reply_to_id: replyTo?.id || null,
+      reply_to: replyTo ? { id: replyTo.id, content: replyTo.content, sender_name: replyTo.sender_name } : null,
+      reactions: [],
+      created_at: new Date().toISOString(),
+    }
+
+    setMessages((prev) => [...prev, optimistic])
     setInputText('')
+    setReplyTo(null)
+    setSending(true)
+    handleTyping(conversation.id, false)
+    localStorage.removeItem(`draft_${conversation.id}`)
+
+    sendSocketMessage(
+      {
+        clientId,
+        conversationId: conversation.id,
+        senderId: currentUser.id,
+        senderName: currentUser.name,
+        content: text,
+        messageType: 'text',
+        replyToId: replyTo?.id || null,
+      },
+      (res) => {
+        setSending(false)
+        if (res.success && res.message) {
+          setMessages((prev) =>
+            prev.map((m) => (m.client_id === clientId ? { ...res.message!, status: res.status as any } : m))
+          )
+        } else {
+          setMessages((prev) =>
+            prev.map((m) => (m.client_id === clientId ? { ...m, status: 'pending' } : m))
+          )
+          if (res.error) console.error('Send failed:', res.error)
+        }
+      }
+    )
+  }
+
+  // ── File upload handling ─────────────────────────────────
+  async function handleFileSelect(e: React.ChangeEvent<HTMLInputElement>) {
+    const file = e.target.files?.[0]
+    if (!file) return
+    setShowAttachMenu(false)
+    setUploadingMedia(true)
 
     try {
-      const newMsg = await api.sendMessage(
-        conversation.id,
-        currentUser.id,
-        currentUser.name,
-        text
-      )
-      setMessages((prev) => [...prev, newMsg])
+      const reader = new FileReader()
+      reader.onload = async () => {
+        const base64 = reader.result as string
+        const uploadRes = await api.uploadMedia(file.name, file.type, base64, currentUser.id)
+
+        let msgType: 'image' | 'video' | 'audio' | 'document' = 'document'
+        if (file.type.startsWith('image/')) msgType = 'image'
+        else if (file.type.startsWith('video/')) msgType = 'video'
+        else if (file.type.startsWith('audio/')) msgType = 'audio'
+
+        const clientId = generateClientId()
+        const optimistic: Message = {
+          id: clientId,
+          client_id: clientId,
+          conversation_id: conversation.id,
+          sender_id: currentUser.id,
+          sender_name: currentUser.name,
+          content: uploadRes.url,
+          message_type: msgType,
+          status: 'pending',
+          reactions: [],
+          created_at: new Date().toISOString(),
+        }
+
+        setMessages((prev) => [...prev, optimistic])
+
+        sendSocketMessage(
+          {
+            clientId,
+            conversationId: conversation.id,
+            senderId: currentUser.id,
+            senderName: currentUser.name,
+            content: uploadRes.url,
+            messageType: msgType,
+          },
+          (res) => {
+            if (res.success && res.message) {
+              setMessages((prev) =>
+                prev.map((m) => (m.client_id === clientId ? { ...res.message!, status: res.status as any } : m))
+              )
+            }
+          }
+        )
+        setUploadingMedia(false)
+      }
+      reader.readAsDataURL(file)
     } catch (err: any) {
-      alert('Failed to send: ' + (err.message || 'Unknown error'))
-      setInputText(text) // restore on failure
-    } finally {
-      setSending(false)
+      alert('Upload failed: ' + err.message)
+      setUploadingMedia(false)
     }
+  }
+
+  // ── Voice recording handling ─────────────────────────────
+  async function startRecording() {
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: true })
+      audioChunksRef.current = []
+      const recorder = new MediaRecorder(stream)
+      mediaRecorderRef.current = recorder
+
+      recorder.ondataavailable = (e) => {
+        if (e.data.size > 0) audioChunksRef.current.push(e.data)
+      }
+
+      recorder.start()
+      setIsRecording(true)
+      setRecordingSeconds(0)
+      recordingTimerRef.current = setInterval(() => {
+        setRecordingSeconds((prev) => prev + 1)
+      }, 1000)
+    } catch (err: any) {
+      alert('Microphone access denied or not supported in this browser.')
+    }
+  }
+
+  function cancelRecording() {
+    if (recordingTimerRef.current) clearInterval(recordingTimerRef.current)
+    if (mediaRecorderRef.current) {
+      mediaRecorderRef.current.stream.getTracks().forEach((t) => t.stop())
+      mediaRecorderRef.current = null
+    }
+    setIsRecording(false)
+    setRecordingSeconds(0)
+    audioChunksRef.current = []
+  }
+
+  async function stopAndSendVoice() {
+    if (recordingTimerRef.current) clearInterval(recordingTimerRef.current)
+    if (!mediaRecorderRef.current) return
+
+    const recorder = mediaRecorderRef.current
+    recorder.onstop = async () => {
+      const audioBlob = new Blob(audioChunksRef.current, { type: 'audio/webm' })
+      recorder.stream.getTracks().forEach((t) => t.stop())
+      mediaRecorderRef.current = null
+      setIsRecording(false)
+      setRecordingSeconds(0)
+
+      if (audioBlob.size < 500) return
+
+      setUploadingMedia(true)
+      try {
+        const reader = new FileReader()
+        reader.onload = async () => {
+          const base64 = reader.result as string
+          const uploadRes = await api.uploadMedia(`voice_${Date.now()}.webm`, 'audio/webm', base64, currentUser.id)
+
+          const clientId = generateClientId()
+          const optimistic: Message = {
+            id: clientId,
+            client_id: clientId,
+            conversation_id: conversation.id,
+            sender_id: currentUser.id,
+            sender_name: currentUser.name,
+            content: uploadRes.url,
+            message_type: 'voice',
+            status: 'pending',
+            reactions: [],
+            created_at: new Date().toISOString(),
+          }
+
+          setMessages((prev) => [...prev, optimistic])
+
+          sendSocketMessage(
+            {
+              clientId,
+              conversationId: conversation.id,
+              senderId: currentUser.id,
+              senderName: currentUser.name,
+              content: uploadRes.url,
+              messageType: 'voice',
+            },
+            (res) => {
+              if (res.success && res.message) {
+                setMessages((prev) =>
+                  prev.map((m) => (m.client_id === clientId ? { ...res.message!, status: res.status as any } : m))
+                )
+              }
+            }
+          )
+          setUploadingMedia(false)
+        }
+        reader.readAsDataURL(audioBlob)
+      } catch (err: any) {
+        alert('Voice upload failed: ' + err.message)
+        setUploadingMedia(false)
+      }
+    }
+
+    recorder.stop()
   }
 
   function handleKeyDown(e: React.KeyboardEvent<HTMLInputElement>) {
     if (e.key === 'Enter' && !e.shiftKey) {
       e.preventDefault()
       handleSend()
+    } else if (e.key === 'Escape') {
+      setReplyTo(null)
+      setEditingMessage(null)
+      setShowSearch(false)
+      setShowAttachMenu(false)
     }
   }
 
+  function handleInputChange(e: React.ChangeEvent<HTMLInputElement>) {
+    setInputText(e.target.value)
+    if (e.target.value) handleTyping(conversation.id, true)
+    else handleTyping(conversation.id, false)
+  }
+
+  function handleReply(msg: Message) {
+    setReplyTo(msg)
+    setEditingMessage(null)
+    inputRef.current?.focus()
+  }
+
+  function handleEditStart(msg: Message) {
+    setEditingMessage(msg)
+    setReplyTo(null)
+    setInputText(msg.content)
+    inputRef.current?.focus()
+  }
+
+  function handleDeleteMessage(msg: Message, forEveryone: boolean) {
+    emitDelete(msg.id, conversation.id, forEveryone, (res) => {
+      if (!res.success) alert(res.error || 'Delete failed')
+    })
+    setContextMenu(null)
+  }
+
+  function handleReact(messageId: string, emoji: string) {
+    emitReact(messageId, conversation.id, emoji)
+    setContextMenu(null)
+  }
+
+  function handleStar(msg: Message) {
+    const nextStar = !msg.is_starred
+    emitStar(msg.id, nextStar, (res) => {
+      if (res?.success) {
+        setMessages((prev) => prev.map((m) => (m.id === msg.id ? { ...m, is_starred: nextStar } : m)))
+      }
+    })
+    setContextMenu(null)
+  }
+
+  function handlePin(msg: Message) {
+    const nextPin = pinnedMessage?.id !== msg.id
+    emitPin(msg.id, conversation.id, nextPin, (res) => {
+      if (res?.success) {
+        setPinnedMessage(nextPin ? msg : null)
+      }
+    })
+    setContextMenu(null)
+  }
+
+  function handleExportChat() {
+    setShowChatMenu(false)
+    const transcript = messages
+      .map((m) => `[${new Date(m.created_at).toLocaleString()}] ${m.sender_name || 'User'}: ${m.content}`)
+      .join('\n')
+    const blob = new Blob([transcript], { type: 'text/plain;charset=utf-8' })
+    const url = URL.createObjectURL(blob)
+    const a = document.createElement('a')
+    a.href = url
+    a.download = `Mimo_Chat_${conversation.name.replace(/[^a-zA-Z0-9]/g, '_')}.txt`
+    a.click()
+    URL.revokeObjectURL(url)
+  }
+
+  function handleClearChat() {
+    setShowChatMenu(false)
+    if (confirm('Are you sure you want to clear messages from this view?')) {
+      setMessages([])
+    }
+  }
+
+  const typingText =
+    typingUsers.size === 1
+      ? `${[...typingUsers.values()][0]} is typing...`
+      : typingUsers.size > 1
+      ? 'Several people are typing...'
+      : null
+
+  const statusText = isOnline ? 'Online' : formatLastSeen(lastSeen)
+
+  const displayedMessages = searchQuery.trim()
+    ? messages.filter((m) => m.content?.toLowerCase().includes(searchQuery.toLowerCase()))
+    : messages
+
   return (
-    <div className="chat-window">
+    <div
+      className="chat-window"
+      onClick={() => {
+        setContextMenu(null)
+        setShowChatMenu(false)
+        setShowAttachMenu(false)
+      }}
+    >
       {/* Header */}
       <div className="chat-header">
         {onBack && (
-          <button className="chat-back-btn" onClick={onBack} title="Back to chats">
+          <button className="chat-back-btn" onClick={onBack}>
             ←
           </button>
         )}
@@ -80,61 +518,273 @@ export default function ChatWindow({ conversation, currentUser, onBack }: Props)
           src={getAvatarUrl(conversation.name, conversation.image)}
           alt={conversation.name}
           onError={(e) => {
-            (e.target as HTMLImageElement).src =
-              `https://api.dicebear.com/7.x/initials/svg?seed=${conversation.name}`
+            (e.target as HTMLImageElement).src = `https://api.dicebear.com/7.x/initials/svg?seed=${conversation.name}`
           }}
         />
         <div className="chat-header-info">
           <div className="chat-header-name">{conversation.name}</div>
-          <div className={`chat-header-status ${conversation.is_online ? 'online' : ''}`}>
-            {conversation.is_online ? 'Online' : 'Offline'}
+          <div className={`chat-header-status ${isOnline ? 'online' : ''}`}>
+            {typingText || statusText}
           </div>
         </div>
+
+        {/* Call, Search, Menu */}
+        <div className="chat-header-actions">
+          <button
+            className="chat-header-icon-btn"
+            onClick={() => setActiveCall('video')}
+            title="Video call"
+          >
+            📹
+          </button>
+          <button
+            className="chat-header-icon-btn"
+            onClick={() => setActiveCall('voice')}
+            title="Voice call"
+          >
+            📞
+          </button>
+          <button
+            className={`chat-header-icon-btn ${showSearch ? 'active' : ''}`}
+            onClick={() => setShowSearch(!showSearch)}
+            title="Search in chat"
+          >
+            🔍
+          </button>
+          <button
+            className={`chat-header-icon-btn ${showChatMenu ? 'active' : ''}`}
+            onClick={(e) => {
+              e.stopPropagation()
+              setShowChatMenu(!showChatMenu)
+            }}
+            title="Chat options"
+          >
+            ⋮
+          </button>
+
+          {showChatMenu && (
+            <div className="chat-menu-dropdown" onClick={(e) => e.stopPropagation()}>
+              <button className="dropdown-menu-item" onClick={handleExportChat}>
+                📥 Export Chat
+              </button>
+              <button className="dropdown-menu-item danger" onClick={handleClearChat}>
+                🧹 Clear Messages
+              </button>
+            </div>
+          )}
+        </div>
       </div>
+
+      {/* In-chat search bar */}
+      {showSearch && (
+        <div className="chat-search-bar">
+          <input
+            className="chat-search-input"
+            type="text"
+            placeholder="Search messages..."
+            value={searchQuery}
+            onChange={(e) => setSearchQuery(e.target.value)}
+            autoFocus
+          />
+          {searchQuery && (
+            <button className="chat-search-clear" onClick={() => setSearchQuery('')}>✕</button>
+          )}
+        </div>
+      )}
+
+      {/* Pinned message banner */}
+      {pinnedMessage && (
+        <div className="pinned-message-banner">
+          <div className="pinned-icon">📌</div>
+          <div className="pinned-info">
+            <span className="pinned-label">Pinned Message</span>
+            <span className="pinned-text">{pinnedMessage.content}</span>
+          </div>
+          <button className="pinned-unpin-btn" onClick={() => handlePin(pinnedMessage)} title="Unpin">✕</button>
+        </div>
+      )}
 
       {/* Messages */}
       <div className="messages-area">
         {loading && <div className="messages-loading">Loading messages...</div>}
-
-        {!loading && messages.length === 0 && (
+        {!loading && displayedMessages.length === 0 && (
           <div className="messages-empty">
-            No messages yet. Say hello! 👋
+            {searchQuery ? 'No messages match your search.' : 'No messages yet. Say hello! 👋'}
           </div>
         )}
-
-        {messages.map((msg) => (
+        {displayedMessages.map((msg) => (
           <MessageBubble
             key={msg.id}
             message={msg}
             currentUser={currentUser}
+            onReply={handleReply}
+            onEdit={handleEditStart}
+            onDelete={handleDeleteMessage}
+            onReact={handleReact}
+            onStar={handleStar}
+            onPin={handlePin}
+            onForward={(m) => setForwardMessage(m)}
+            showContextMenu={contextMenu?.messageId === msg.id}
+            onContextMenu={(x, y) => setContextMenu({ messageId: msg.id, x, y })}
           />
         ))}
-
         <div ref={bottomRef} />
       </div>
 
-      {/* Input bar */}
-      <div className="message-input-bar">
-        <input
-          className="message-input-field"
-          type="text"
-          placeholder="Type a message..."
-          value={inputText}
-          onChange={(e) => setInputText(e.target.value)}
-          onKeyDown={handleKeyDown}
-          disabled={sending}
-          autoFocus
+      {/* Reply / Edit banner */}
+      {(replyTo || editingMessage) && (
+        <div className="reply-edit-banner">
+          <div className="reply-edit-info">
+            <span className="reply-edit-label">
+              {editingMessage ? '✏️ Editing' : `↩ Reply to ${replyTo?.sender_name || 'message'}`}
+            </span>
+            <span className="reply-edit-content">
+              {(editingMessage || replyTo)?.content.slice(0, 60)}
+              {((editingMessage || replyTo)?.content?.length ?? 0) > 60 ? '…' : ''}
+            </span>
+          </div>
+          <button
+            className="reply-edit-cancel"
+            onClick={() => {
+              setReplyTo(null)
+              setEditingMessage(null)
+              setInputText('')
+            }}
+          >
+            ✕
+          </button>
+        </div>
+      )}
+
+      {/* Input or Voice Recording Bar */}
+      {isRecording ? (
+        <div className="message-recording-bar">
+          <div className="recording-indicator">
+            <span className="recording-dot">🔴</span>
+            <span className="recording-time">
+              Recording {Math.floor(recordingSeconds / 60)}:{recordingSeconds % 60 < 10 ? '0' : ''}{recordingSeconds % 60}
+            </span>
+          </div>
+          <button className="recording-cancel-btn" onClick={cancelRecording} title="Cancel recording">
+            ✕ Discard
+          </button>
+          <button className="recording-send-btn" onClick={stopAndSendVoice} title="Send voice note">
+            ➤ Send
+          </button>
+        </div>
+      ) : (
+        <div className="message-input-bar">
+          {/* Attachment button & popup */}
+          <div className="attachment-wrapper">
+            <button
+              className={`message-attach-btn ${showAttachMenu ? 'active' : ''}`}
+              type="button"
+              onClick={(e) => {
+                e.stopPropagation()
+                setShowAttachMenu(!showAttachMenu)
+              }}
+              title="Attach photo, video or document"
+            >
+              📎
+            </button>
+
+            {showAttachMenu && (
+              <div className="attachment-dropdown" onClick={(e) => e.stopPropagation()}>
+                <button
+                  type="button"
+                  className="attachment-item"
+                  onClick={() => mediaInputRef.current?.click()}
+                >
+                  📷 Photos & Videos
+                </button>
+                <button
+                  type="button"
+                  className="attachment-item"
+                  onClick={() => docInputRef.current?.click()}
+                >
+                  📄 Document
+                </button>
+              </div>
+            )}
+          </div>
+
+          {/* Hidden file inputs */}
+          <input
+            ref={mediaInputRef}
+            type="file"
+            accept="image/*,video/*,audio/*"
+            className="hidden-file-input"
+            onChange={handleFileSelect}
+          />
+          <input
+            ref={docInputRef}
+            type="file"
+            accept=".pdf,.doc,.docx,.txt,.zip"
+            className="hidden-file-input"
+            onChange={handleFileSelect}
+          />
+
+          <input
+            ref={inputRef}
+            className="message-input-field"
+            type="text"
+            placeholder={
+              uploadingMedia
+                ? 'Uploading file...'
+                : editingMessage
+                ? 'Edit message...'
+                : 'Type a message... (*bold*, _italic_, ~strike~, `code`)'
+            }
+            value={inputText}
+            onChange={handleInputChange}
+            onKeyDown={handleKeyDown}
+            disabled={sending || uploadingMedia}
+            autoFocus
+          />
+
+          {inputText.trim() || editingMessage ? (
+            <button
+              className="message-send-btn"
+              onClick={handleSend}
+              disabled={!inputText.trim()}
+              title={editingMessage ? 'Save' : 'Send'}
+            >
+              {editingMessage ? '✓' : '➤'}
+            </button>
+          ) : (
+            <button
+              className="message-mic-btn"
+              type="button"
+              onClick={startRecording}
+              title="Click to record voice note"
+            >
+              🎤
+            </button>
+          )}
+        </div>
+      )}
+
+      {/* Forward Modal */}
+      {forwardMessage && (
+        <ForwardModal
+          currentUser={currentUser}
+          messageToForward={forwardMessage}
+          onClose={() => setForwardMessage(null)}
+          onForwarded={() => {
+            setForwardMessage(null)
+          }}
         />
-        <button
-          className="message-send-btn"
-          onClick={handleSend}
-          disabled={sending || !inputText.trim()}
-          title="Send"
-        >
-          ➤
-        </button>
-      </div>
+      )}
+
+      {/* Call Modal */}
+      {activeCall && (
+        <CallModal
+          conversation={conversation}
+          currentUser={currentUser}
+          callType={activeCall}
+          onClose={() => setActiveCall(null)}
+        />
+      )}
     </div>
   )
 }
-

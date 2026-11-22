@@ -1,7 +1,7 @@
 <div align="center">
-  <img alt="WhatsApp Clone Banner" src="public/desktop-hero.png" width="320" />
-  <h1>WhatsApp Clone — Full-Stack Real-Time Messaging</h1>
-  <p>A production-ready WhatsApp clone built with <strong>React + Vite</strong> on the frontend, an <strong>Express + TypeScript</strong> backend, and <strong>Supabase</strong> for database, real-time messaging, and media storage.</p>
+  <img alt="Mimo Banner" src="public/desktop-hero.png" width="320" />
+  <h1>Mimo — Full-Stack Real-Time Messaging</h1>
+  <p>A production-ready real-time messaging platform built with <strong>React + Vite</strong> on the frontend, an <strong>Express + TypeScript</strong> backend, and <strong>Supabase</strong> for database, real-time messaging, and media storage.</p>
 </div>
 
 <p align="center">
@@ -56,7 +56,7 @@
 ## 📂 Project Structure
 
 ```
-whatsapp-clone/
+mimo/
 ├── frontend/                     # React + Vite Client Application
 │   ├── public/                   # Static assets (images, hero graphics)
 │   ├── src/
