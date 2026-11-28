@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { MessageCircle, Zap, Video, Mic } from 'lucide-react'
 import { Conversation, User } from '../types'
 import Sidebar from '../components/Sidebar'
 import ChatWindow from '../components/ChatWindow'
@@ -32,20 +33,19 @@ export default function ChatPage({ currentUser, onLogout, onUserUpdated }: Props
       ) : (
         <div className="chat-placeholder">
           <div className="chat-placeholder-content">
-            <div className="chat-placeholder-icon-orb">💬</div>
-            <div className="chat-placeholder-title">Welcome to Mimo</div>
+            <div className="chat-placeholder-icon-orb"><MessageCircle size={42} aria-hidden="true" /></div>
+            <div className="chat-placeholder-title">Good conversations start here.</div>
             <div className="chat-placeholder-subtitle">
-              Connect and chat in real-time with end-to-end encrypted messaging, crystal-clear voice &amp; video calls, and instant media sharing.
+              A space for your people, your plans, and your everyday hellos. Select a conversation or start a new one to catch up.
             </div>
             <div className="chat-placeholder-features">
-              <div className="feature-pill">⚡ Real-Time Sync</div>
-              <div className="feature-pill">🔒 End-to-End Encrypted</div>
-              <div className="feature-pill">📹 HD Voice &amp; Video</div>
-              <div className="feature-pill">🎙️ Voice Notes</div>
+              <div className="feature-pill"><Zap size={16} aria-hidden="true" /> Real-time messages</div>
+              <div className="feature-pill"><Video size={16} aria-hidden="true" /> Voice &amp; video</div>
+              <div className="feature-pill"><Mic size={16} aria-hidden="true" /> Voice notes</div>
             </div>
           </div>
           <div className="chat-placeholder-footer">
-            🔒 Protected by 256-bit End-to-End Encryption
+            Less distance. More connection.
           </div>
         </div>
       )}

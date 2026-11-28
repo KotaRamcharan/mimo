@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { MessageCircle, SquarePen, Search, MoreHorizontal } from 'lucide-react'
 import { api } from '../services/api'
 import { Conversation, User } from '../types'
 import NewChatModal from './NewChatModal'
@@ -35,7 +36,7 @@ export default function Sidebar({
 }: Props) {
   const [conversations, setConversations] = useState<Conversation[]>([])
   const [search, setSearch] = useState('')
-  const [showSearch, setShowSearch] = useState(false)
+  const [showSearch, setShowSearch] = useState(true)
   const [showMenu, setShowMenu] = useState(false)
   const [showModal, setShowModal] = useState(false)
   const [showProfileModal, setShowProfileModal] = useState(false)
@@ -98,8 +99,8 @@ export default function Sidebar({
           </div>
 
           <div className="sidebar-brand-badge">
-            <span className="sidebar-brand-icon">⚡</span>
-            <span>Mimo</span>
+            <span className="sidebar-brand-icon"><MessageCircle size={20} aria-hidden="true" /></span>
+            <span>mimo.</span>
           </div>
         </div>
 
@@ -109,7 +110,7 @@ export default function Sidebar({
             onClick={() => setShowModal(true)}
             title="New Chat / Add Friend"
           >
-            ✏️
+            <SquarePen size={19} aria-hidden="true" />
           </button>
           <button
             className={`sidebar-icon-btn ${showSearch ? 'active' : ''}`}
@@ -119,7 +120,7 @@ export default function Sidebar({
             }}
             title="Search conversations"
           >
-            🔍
+            <Search size={19} aria-hidden="true" />
           </button>
           <button
             className={`sidebar-icon-btn ${showMenu ? 'active' : ''}`}
@@ -129,7 +130,7 @@ export default function Sidebar({
             }}
             title="Menu"
           >
-            ⋮
+            <MoreHorizontal size={19} aria-hidden="true" />
           </button>
 
           {showMenu && (
@@ -168,11 +169,13 @@ export default function Sidebar({
       </div>
 
       {/* Search */}
+      <div className="inbox-heading"><h1>Messages</h1><span>{conversations.length} conversations</span></div>
       {showSearch && (
         <div className="sidebar-search">
           <input
             className="sidebar-search-input"
             type="text"
+            aria-label="Search conversations"
             placeholder="Search conversations..."
             value={search}
             onChange={(e) => setSearch(e.target.value)}
@@ -188,12 +191,14 @@ export default function Sidebar({
       <div className="sidebar-filters">
         <button
           className={`filter-chip ${activeFilter === 'all' ? 'active' : ''}`}
+          aria-pressed={activeFilter === 'all'}
           onClick={() => setActiveFilter('all')}
         >
           All
         </button>
         <button
           className={`filter-chip ${activeFilter === 'unread' ? 'active' : ''}`}
+          aria-pressed={activeFilter === 'unread'}
           onClick={() => setActiveFilter('unread')}
         >
           Unread
@@ -220,6 +225,10 @@ export default function Sidebar({
           <div
             key={conv.id}
             className={`conversation-item ${conv.id === selectedConvId ? 'active' : ''}`}
+            role="button"
+            tabIndex={0}
+            aria-label={`Open conversation with ${conv.name}`}
+            onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); onSelectConversation(conv) } }}
             onClick={() => onSelectConversation(conv)}
           >
             <div className="conv-avatar-wrapper">
