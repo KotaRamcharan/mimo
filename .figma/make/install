@@ -1,0 +1,6 @@
+#!/bin/sh
+set -eu
+cd "$(dirname "$0")/../.."
+# The frontend has its own manifest and lockfile. The root is only an
+# optional concurrently runner; it is not used by Make's UI preview.
+exec npm --prefix frontend ci --no-audit --no-fund
