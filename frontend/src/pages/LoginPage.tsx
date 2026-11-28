@@ -43,17 +43,50 @@ export default function LoginPage({ onLogin }: Props) {
     }
   }
 
+  async function handleDemoLogin(demoUser: 'alice' | 'bob') {
+    setError('')
+    setSuccess('')
+    setLoading(true)
+    try {
+      const user = await api.demoLogin(demoUser)
+      localStorage.setItem('currentUser', JSON.stringify(user))
+      onLogin(user)
+    } catch (err: any) {
+      setError(err.message || `Demo login as ${demoUser} failed`)
+    } finally {
+      setLoading(false)
+    }
+  }
+
   return (
     <div className="login-page">
       <div className="login-card">
-        {/* Logo */}
+        {/* Brand Logo & Header */}
         <div className="login-logo">
-          <span className="login-logo-icon">💬</span>
+          <div className="login-logo-orb">⚡</div>
+          <h1 className="login-title">Mimo</h1>
+          <p className="login-subtitle">Next-generation real-time messenger</p>
         </div>
-        <h1 className="login-title">Mimo</h1>
-        <p className="login-subtitle">Connect and chat with anyone</p>
 
-        {/* Error / Success */}
+        {/* Mode Switcher Tabs */}
+        <div className="login-tabs">
+          <button
+            type="button"
+            className={`login-tab-btn ${mode === 'login' ? 'active' : ''}`}
+            onClick={() => { setMode('login'); setError(''); setSuccess('') }}
+          >
+            Sign In
+          </button>
+          <button
+            type="button"
+            className={`login-tab-btn ${mode === 'signup' ? 'active' : ''}`}
+            onClick={() => { setMode('signup'); setError(''); setSuccess('') }}
+          >
+            Create Account
+          </button>
+        </div>
+
+        {/* Error / Success Feedback */}
         {error && <div className="form-error">{error}</div>}
         {success && <div className="form-success">{success}</div>}
 
@@ -61,11 +94,11 @@ export default function LoginPage({ onLogin }: Props) {
         <form className="login-form" onSubmit={handleSubmit}>
           {mode === 'signup' && (
             <div className="form-group">
-              <label className="form-label">Name</label>
+              <label className="form-label">Full Name</label>
               <input
                 className="form-input"
                 type="text"
-                placeholder="Your name"
+                placeholder="Enter your name"
                 value={name}
                 onChange={(e) => setName(e.target.value)}
               />
@@ -73,11 +106,11 @@ export default function LoginPage({ onLogin }: Props) {
           )}
 
           <div className="form-group">
-            <label className="form-label">Email</label>
+            <label className="form-label">Email Address</label>
             <input
               className="form-input"
               type="email"
-              placeholder="you@example.com"
+              placeholder="name@example.com"
               value={email}
               onChange={(e) => setEmail(e.target.value)}
               required
@@ -97,27 +130,31 @@ export default function LoginPage({ onLogin }: Props) {
           </div>
 
           <button className="btn-primary" type="submit" disabled={loading}>
-            {loading ? 'Please wait...' : mode === 'login' ? 'Sign In' : 'Create Account'}
+            {loading ? 'Connecting...' : mode === 'login' ? 'Sign In' : 'Create Account'}
           </button>
         </form>
 
-        {/* Toggle mode */}
-        <div className="login-toggle">
-          {mode === 'login' ? (
-            <>
-              Don&apos;t have an account?{' '}
-              <button className="login-toggle-btn" onClick={() => { setMode('signup'); setError(''); setSuccess('') }}>
-                Sign Up
-              </button>
-            </>
-          ) : (
-            <>
-              Already have an account?{' '}
-              <button className="login-toggle-btn" onClick={() => { setMode('login'); setError(''); setSuccess('') }}>
-                Sign In
-              </button>
-            </>
-          )}
+        {/* 1-Click Demo Accounts */}
+        <div className="login-demo-section">
+          <div className="demo-title">Instant 1-Click Demo Test</div>
+          <div className="demo-buttons">
+            <button
+              type="button"
+              className="demo-btn"
+              onClick={() => handleDemoLogin('alice')}
+              disabled={loading}
+            >
+              👩 Alice (Demo)
+            </button>
+            <button
+              type="button"
+              className="demo-btn"
+              onClick={() => handleDemoLogin('bob')}
+              disabled={loading}
+            >
+              👨 Bob (Demo)
+            </button>
+          </div>
         </div>
       </div>
     </div>

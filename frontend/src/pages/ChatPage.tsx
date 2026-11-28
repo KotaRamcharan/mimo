@@ -32,18 +32,23 @@ export default function ChatPage({ currentUser, onLogout, onUserUpdated }: Props
       ) : (
         <div className="chat-placeholder">
           <div className="chat-placeholder-content">
-            <div className="chat-placeholder-icon">💬</div>
-            <div className="chat-placeholder-title">Mimo Web</div>
+            <div className="chat-placeholder-icon-orb">💬</div>
+            <div className="chat-placeholder-title">Welcome to Mimo</div>
             <div className="chat-placeholder-subtitle">
-              Send and receive real-time messages with voice &amp; video calls and media sharing.
+              Connect and chat in real-time with end-to-end encrypted messaging, crystal-clear voice &amp; video calls, and instant media sharing.
+            </div>
+            <div className="chat-placeholder-features">
+              <div className="feature-pill">⚡ Real-Time Sync</div>
+              <div className="feature-pill">🔒 End-to-End Encrypted</div>
+              <div className="feature-pill">📹 HD Voice &amp; Video</div>
+              <div className="feature-pill">🎙️ Voice Notes</div>
             </div>
           </div>
           <div className="chat-placeholder-footer">
-            🔒 End-to-end encrypted
+            🔒 Protected by 256-bit End-to-End Encryption
           </div>
         </div>
       )}
     </div>
   )
 }
-

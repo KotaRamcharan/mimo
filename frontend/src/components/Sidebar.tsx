@@ -80,19 +80,27 @@ export default function Sidebar({
     <div className="sidebar" onClick={() => setShowMenu(false)}>
       {/* Header */}
       <div className="sidebar-header">
-        <div
-          className="sidebar-header-user clickable"
-          onClick={() => setShowProfileModal(true)}
-          title="Click to open Settings & Profile"
-        >
-          <img
-            className="sidebar-avatar"
-            src={getAvatarUrl(currentUser.name, currentUser.image)}
-            alt={currentUser.name}
-            onError={(e) => {
-              (e.target as HTMLImageElement).src = `https://api.dicebear.com/7.x/initials/svg?seed=${currentUser.name}`
-            }}
-          />
+        <div className="sidebar-header-left">
+          <div
+            className="sidebar-header-user clickable"
+            onClick={() => setShowProfileModal(true)}
+            title="Click to open Settings & Profile"
+          >
+            <img
+              className="sidebar-avatar"
+              src={getAvatarUrl(currentUser.name, currentUser.image)}
+              alt={currentUser.name}
+              onError={(e) => {
+                (e.target as HTMLImageElement).src = `https://api.dicebear.com/7.x/initials/svg?seed=${currentUser.name}`
+              }}
+            />
+            <span className="sidebar-avatar-status-dot" />
+          </div>
+
+          <div className="sidebar-brand-badge">
+            <span className="sidebar-brand-icon">⚡</span>
+            <span>Mimo</span>
+          </div>
         </div>
 
         <div className="sidebar-header-actions">
@@ -159,7 +167,7 @@ export default function Sidebar({
         </div>
       </div>
 
-      {/* Search (only shown when search icon is clicked) */}
+      {/* Search */}
       {showSearch && (
         <div className="sidebar-search">
           <input
@@ -214,30 +222,33 @@ export default function Sidebar({
             className={`conversation-item ${conv.id === selectedConvId ? 'active' : ''}`}
             onClick={() => onSelectConversation(conv)}
           >
-            <img
-              className="conv-avatar"
-              src={getAvatarUrl(conv.name, conv.image)}
-              alt={conv.name}
-              onError={(e) => {
-                (e.target as HTMLImageElement).src = `https://api.dicebear.com/7.x/initials/svg?seed=${conv.name}`
-              }}
-            />
-
-            <div className="conv-info">
-              <div className="conv-name">{conv.name}</div>
-              <div className="conv-last-message">
-                {conv.last_message?.content || 'No messages yet'}
-              </div>
+            <div className="conv-avatar-wrapper">
+              <img
+                className="conv-avatar"
+                src={getAvatarUrl(conv.name, conv.image)}
+                alt={conv.name}
+                onError={(e) => {
+                  (e.target as HTMLImageElement).src = `https://api.dicebear.com/7.x/initials/svg?seed=${conv.name}`
+                }}
+              />
+              {conv.is_online && <span className="conv-online-dot" title="Online" />}
             </div>
 
-            <div className="conv-meta">
-              <span className="conv-time">
-                {formatTime(conv.last_message?.created_at)}
-              </span>
-              {conv.is_online && <span className="conv-online-dot" title="Online" />}
-              {(conv as any).unread_count > 0 && (
-                <span className="conv-unread-badge">{(conv as any).unread_count}</span>
-              )}
+            <div className="conv-info">
+              <div className="conv-header-row">
+                <div className="conv-name">{conv.name}</div>
+                <span className="conv-time">
+                  {formatTime(conv.last_message?.created_at)}
+                </span>
+              </div>
+              <div className="conv-footer-row">
+                <div className="conv-last-message">
+                  {conv.last_message?.content || 'No messages yet'}
+                </div>
+                {(conv as any).unread_count > 0 && (
+                  <span className="conv-unread-badge">{(conv as any).unread_count}</span>
+                )}
+              </div>
             </div>
           </div>
         ))}
