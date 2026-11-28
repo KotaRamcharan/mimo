@@ -1,0 +1,10 @@
+{
+  "description": "Helps teams bootstrap imported projects and prepare deployment and preview configurations, verifying setup readiness before launch.",
+  "robots": {
+    "index": false
+  },
+  "accessibility": {
+    "addBypassLinks": false,
+    "ignoreReducedMotion": false
+  }
+}
