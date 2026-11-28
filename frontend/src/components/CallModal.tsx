@@ -1,4 +1,5 @@
 import { useState, useEffect, useRef } from 'react'
+import { PhoneOff, Mic, MicOff, Video, VideoOff } from 'lucide-react'
 import { User, Conversation } from '../types'
 
 interface Props {
@@ -104,7 +105,7 @@ export default function CallModal({ conversation, currentUser, callType, onClose
       <div className={`call-container ${callType === 'video' ? 'video-call' : 'voice-call'}`}>
         {/* Header */}
         <div className="call-header">
-          <span className="call-encryption-badge">🔒 End-to-end encrypted</span>
+          <span className="call-encryption-badge">Secure call</span>
           <h2 className="call-peer-name">{conversation.name}</h2>
           <span className="call-status-text">
             {callStatus === 'ringing'
@@ -133,7 +134,7 @@ export default function CallModal({ conversation, currentUser, callType, onClose
               {!isVideoOff ? (
                 <video ref={localVideoRef} autoPlay muted playsInline className="local-video-feed" />
               ) : (
-                <div className="video-off-placeholder">📷 Camera off</div>
+                <div className="video-off-placeholder">Camera off</div>
               )}
             </div>
           </div>
@@ -156,7 +157,7 @@ export default function CallModal({ conversation, currentUser, callType, onClose
             onClick={toggleMute}
             title={isMuted ? 'Unmute' : 'Mute'}
           >
-            {isMuted ? '🔇' : '🎙️'}
+            {isMuted ? <MicOff size={22} aria-hidden="true" /> : <Mic size={22} aria-hidden="true" />}
           </button>
 
           {callType === 'video' && (
@@ -165,12 +166,12 @@ export default function CallModal({ conversation, currentUser, callType, onClose
               onClick={toggleVideo}
               title={isVideoOff ? 'Turn camera on' : 'Turn camera off'}
             >
-              {isVideoOff ? '🚫' : '📷'}
+              {isVideoOff ? <VideoOff size={22} aria-hidden="true" /> : <Video size={22} aria-hidden="true" />}
             </button>
           )}
 
           <button className="call-hangup-btn" onClick={handleHangup} title="End call">
-            📴
+            <PhoneOff size={22} aria-hidden="true" />
           </button>
         </div>
       </div>

@@ -1,4 +1,5 @@
 import { useState, useEffect } from 'react'
+import { X } from 'lucide-react'
 import { api } from '../services/api'
 import { Conversation, Message, User } from '../types'
 import { sendSocketMessage } from '../services/socket'
@@ -59,7 +60,7 @@ export default function ForwardModal({ currentUser, messageToForward, onClose, o
       <div className="modal-box forward-modal-box">
         <div className="modal-header">
           <span className="modal-title">Forward message to...</span>
-          <button className="modal-close-btn" onClick={onClose}>✕</button>
+          <button className="modal-close-btn" onClick={onClose}><X size={16} aria-hidden="true" /></button>
         </div>
 
         <div className="forward-preview">
@@ -108,7 +109,7 @@ export default function ForwardModal({ currentUser, messageToForward, onClose, o
             onClick={handleForward}
             disabled={!selectedConvId || forwarding}
           >
-            {forwarding ? 'Forwarding...' : 'Forward ➤'}
+            {forwarding ? 'Forwarding...' : 'Forward'}
           </button>
         </div>
       </div>

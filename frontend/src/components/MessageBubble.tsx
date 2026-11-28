@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { Check, CheckCheck, FileText, Download, Star, Smile, Reply, MoreVertical, Pin, Pencil, Copy, Trash2 } from 'lucide-react'
 import { Message, User, Reaction } from '../types'
 import VoicePlayer from './VoicePlayer'
 
@@ -24,9 +25,9 @@ function formatTime(isoString: string): string {
 
 function DeliveryTick({ status }: { status?: string }) {
   if (!status || status === 'pending') return <span className="tick tick-pending">⏱</span>
-  if (status === 'sent') return <span className="tick tick-sent">✓</span>
-  if (status === 'delivered') return <span className="tick tick-delivered">✓✓</span>
-  if (status === 'read') return <span className="tick tick-read">✓✓</span>
+  if (status === 'sent') return <Check className="tick tick-sent" size={14} aria-label="Sent" />
+  if (status === 'delivered') return <CheckCheck className="tick tick-delivered" size={14} aria-label="Delivered" />
+  if (status === 'read') return <CheckCheck className="tick tick-read" size={14} aria-label="Read" />
   return null
 }
 
@@ -71,7 +72,7 @@ export default function MessageBubble({
     return (
       <div className={`message-bubble-wrapper ${isSent ? 'sent' : 'received'}`}>
         <div className={`message-bubble ${isSent ? 'sent' : 'received'} message-deleted`}>
-          <span className="message-deleted-text">🚫 This message was deleted</span>
+          <span className="message-deleted-text">This message was deleted</span>
         </div>
       </div>
     )
@@ -137,12 +138,12 @@ export default function MessageBubble({
             download
             className="bubble-document-card"
           >
-            <span className="doc-icon">📄</span>
+            <span className="doc-icon"><FileText size={26} aria-hidden="true" /></span>
             <div className="doc-info">
               <span className="doc-title">{decodeURIComponent(message.content.split('/').pop() || 'Document')}</span>
               <span className="doc-sub">Click to download</span>
             </div>
-            <span className="doc-download-icon">⬇</span>
+            <span className="doc-download-icon"><Download size={18} aria-hidden="true" /></span>
           </a>
         ) : (
           <div className="message-text">{renderFormattedText(message.content)}</div>
@@ -150,7 +151,7 @@ export default function MessageBubble({
 
         {/* Footer: time + edited + star + ticks */}
         <div className="message-footer">
-          {message.is_starred && <span className="message-star-icon" title="Starred">⭐</span>}
+          {message.is_starred && <span className="message-star-icon" title="Starred"><Star size={12} fill="currentColor" aria-hidden="true" /></span>}
           {message.is_edited && <span className="message-edited-label">edited</span>}
           <span className="message-time">{formatTime(message.created_at)}</span>
           {isSent && <DeliveryTick status={message.status} />}
@@ -175,12 +176,12 @@ export default function MessageBubble({
 
       {/* Quick action buttons */}
       <div className={`message-actions ${isSent ? 'actions-sent' : 'actions-received'}`}>
-        <button className="action-btn" onClick={() => setShowReactionPicker(!showReactionPicker)} title="React">😊</button>
-        <button className="action-btn" onClick={() => onReply(message)} title="Reply">↩</button>
+        <button className="action-btn" onClick={() => setShowReactionPicker(!showReactionPicker)} title="React" aria-label="React"><Smile size={16} aria-hidden="true" /></button>
+        <button className="action-btn" onClick={() => onReply(message)} title="Reply" aria-label="Reply"><Reply size={16} aria-hidden="true" /></button>
         {onForward && (
           <button className="action-btn" onClick={() => onForward(message)} title="Forward">↗</button>
         )}
-        <button className="action-btn" onClick={handleLongPress} title="More">⋮</button>
+        <button className="action-btn" onClick={handleLongPress} title="More" aria-label="More options"><MoreVertical size={16} aria-hidden="true" /></button>
       </div>
 
       {/* Reaction picker */}
@@ -204,34 +205,34 @@ export default function MessageBubble({
       {/* Context menu */}
       {showContextMenu && (
         <div className={`context-menu ${isSent ? 'menu-sent' : 'menu-received'}`} onClick={(e) => e.stopPropagation()}>
-          <button className="context-menu-item" onClick={() => onReply(message)}>↩ Reply</button>
+          <button className="context-menu-item" onClick={() => onReply(message)}><Reply size={15} aria-hidden="true" /> Reply</button>
           {onForward && (
             <button className="context-menu-item" onClick={() => onForward(message)}>↗ Forward</button>
           )}
           {onStar && (
             <button className="context-menu-item" onClick={() => onStar(message)}>
-              {message.is_starred ? '⭐ Unstar' : '⭐ Star'}
+              <Star size={15} aria-hidden="true" /> {message.is_starred ? 'Unstar' : 'Star'}
             </button>
           )}
           {onPin && (
-            <button className="context-menu-item" onClick={() => onPin(message)}>📌 Pin</button>
+            <button className="context-menu-item" onClick={() => onPin(message)}><Pin size={15} aria-hidden="true" /> Pin</button>
           )}
-          {isSent && <button className="context-menu-item" onClick={() => onEdit(message)}>✏️ Edit</button>}
+          {isSent && <button className="context-menu-item" onClick={() => onEdit(message)}><Pencil size={15} aria-hidden="true" /> Edit</button>}
           <button
             className="context-menu-item"
             onClick={() => {
               navigator.clipboard.writeText(message.content)
             }}
           >
-            📋 Copy
+            <Copy size={15} aria-hidden="true" /> Copy
           </button>
           {isSent && (
             <button className="context-menu-item danger" onClick={() => onDelete(message, true)}>
-              🗑 Delete for everyone
+              <Trash2 size={15} aria-hidden="true" /> Delete for everyone
             </button>
           )}
           <button className="context-menu-item danger" onClick={() => onDelete(message, false)}>
-            🗑 Delete for me
+            <Trash2 size={15} aria-hidden="true" /> Delete for me
           </button>
         </div>
       )}

@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, useCallback } from 'react'
+import { ArrowLeft, Video, Phone, Search, MoreVertical, X, Paperclip, Mic, Pin, Download, Trash2, Image, FileText, Check, Send } from 'lucide-react'
 import { api } from '../services/api'
 import { Conversation, Message, User, TypingPayload, PresencePayload, Reaction } from '../types'
 import MessageBubble from './MessageBubble'
@@ -510,7 +511,7 @@ export default function ChatWindow({ conversation, currentUser, onBack }: Props)
       <div className="chat-header">
         {onBack && (
           <button className="chat-back-btn" onClick={onBack}>
-            ←
+            <ArrowLeft size={20} aria-hidden="true" />
           </button>
         )}
         <img
@@ -535,21 +536,21 @@ export default function ChatWindow({ conversation, currentUser, onBack }: Props)
             onClick={() => setActiveCall('video')}
             title="Video call"
           >
-            📹
+            <Video size={18} aria-hidden="true" />
           </button>
           <button
             className="chat-header-icon-btn"
             onClick={() => setActiveCall('voice')}
             title="Voice call"
           >
-            📞
+            <Phone size={18} aria-hidden="true" />
           </button>
           <button
             className={`chat-header-icon-btn ${showSearch ? 'active' : ''}`}
             onClick={() => setShowSearch(!showSearch)}
             title="Search in chat"
           >
-            🔍
+            <Search size={18} aria-hidden="true" />
           </button>
           <button
             className={`chat-header-icon-btn ${showChatMenu ? 'active' : ''}`}
@@ -559,16 +560,16 @@ export default function ChatWindow({ conversation, currentUser, onBack }: Props)
             }}
             title="Chat options"
           >
-            ⋮
+            <MoreVertical size={18} aria-hidden="true" />
           </button>
 
           {showChatMenu && (
             <div className="chat-menu-dropdown" onClick={(e) => e.stopPropagation()}>
               <button className="dropdown-menu-item" onClick={handleExportChat}>
-                📥 Export Chat
+                <Download size={16} aria-hidden="true" /> Export chat
               </button>
               <button className="dropdown-menu-item danger" onClick={handleClearChat}>
-                🧹 Clear Messages
+                <Trash2 size={16} aria-hidden="true" /> Clear messages
               </button>
             </div>
           )}
@@ -587,7 +588,7 @@ export default function ChatWindow({ conversation, currentUser, onBack }: Props)
             autoFocus
           />
           {searchQuery && (
-            <button className="chat-search-clear" onClick={() => setSearchQuery('')}>✕</button>
+            <button className="chat-search-clear" onClick={() => setSearchQuery('')}><X size={16} aria-hidden="true" /></button>
           )}
         </div>
       )}
@@ -600,7 +601,7 @@ export default function ChatWindow({ conversation, currentUser, onBack }: Props)
             <span className="pinned-label">Pinned Message</span>
             <span className="pinned-text">{pinnedMessage.content}</span>
           </div>
-          <button className="pinned-unpin-btn" onClick={() => handlePin(pinnedMessage)} title="Unpin">✕</button>
+          <button className="pinned-unpin-btn" onClick={() => handlePin(pinnedMessage)} title="Unpin"><X size={16} aria-hidden="true" /></button>
         </div>
       )}
 
@@ -609,7 +610,7 @@ export default function ChatWindow({ conversation, currentUser, onBack }: Props)
         {loading && <div className="messages-loading">Loading messages...</div>}
         {!loading && displayedMessages.length === 0 && (
           <div className="messages-empty">
-            {searchQuery ? 'No messages match your search.' : 'No messages yet. Say hello! 👋'}
+            {searchQuery ? 'No messages match your search.' : 'No messages yet. Say hello.'}
           </div>
         )}
         {displayedMessages.map((msg) => (
@@ -636,7 +637,7 @@ export default function ChatWindow({ conversation, currentUser, onBack }: Props)
         <div className="reply-edit-banner">
           <div className="reply-edit-info">
             <span className="reply-edit-label">
-              {editingMessage ? '✏️ Editing' : `↩ Reply to ${replyTo?.sender_name || 'message'}`}
+              {editingMessage ? 'Editing message' : `Replying to ${replyTo?.sender_name || 'message'}`}
             </span>
             <span className="reply-edit-content">
               {(editingMessage || replyTo)?.content.slice(0, 60)}
@@ -651,7 +652,7 @@ export default function ChatWindow({ conversation, currentUser, onBack }: Props)
               setInputText('')
             }}
           >
-            ✕
+            <X size={16} aria-hidden="true" />
           </button>
         </div>
       )}
@@ -660,16 +661,16 @@ export default function ChatWindow({ conversation, currentUser, onBack }: Props)
       {isRecording ? (
         <div className="message-recording-bar">
           <div className="recording-indicator">
-            <span className="recording-dot">🔴</span>
+            <span className="recording-dot" aria-hidden="true" />
             <span className="recording-time">
               Recording {Math.floor(recordingSeconds / 60)}:{recordingSeconds % 60 < 10 ? '0' : ''}{recordingSeconds % 60}
             </span>
           </div>
           <button className="recording-cancel-btn" onClick={cancelRecording} title="Cancel recording">
-            ✕ Discard
+            Discard
           </button>
           <button className="recording-send-btn" onClick={stopAndSendVoice} title="Send voice note">
-            ➤ Send
+            Send
           </button>
         </div>
       ) : (
@@ -685,7 +686,7 @@ export default function ChatWindow({ conversation, currentUser, onBack }: Props)
               }}
               title="Attach photo, video or document"
             >
-              📎
+              <Paperclip size={20} aria-hidden="true" />
             </button>
 
             {showAttachMenu && (
@@ -695,14 +696,14 @@ export default function ChatWindow({ conversation, currentUser, onBack }: Props)
                   className="attachment-item"
                   onClick={() => mediaInputRef.current?.click()}
                 >
-                  📷 Photos & Videos
+                  <Image size={16} aria-hidden="true" /> Photos &amp; videos
                 </button>
                 <button
                   type="button"
                   className="attachment-item"
                   onClick={() => docInputRef.current?.click()}
                 >
-                  📄 Document
+                  <FileText size={16} aria-hidden="true" /> Document
                 </button>
               </div>
             )}
@@ -749,7 +750,7 @@ export default function ChatWindow({ conversation, currentUser, onBack }: Props)
               disabled={!inputText.trim()}
               title={editingMessage ? 'Save' : 'Send'}
             >
-              {editingMessage ? '✓' : '➤'}
+              {editingMessage ? <Check size={18} aria-hidden="true" /> : <Send size={18} aria-hidden="true" />}
             </button>
           ) : (
             <button
@@ -758,7 +759,7 @@ export default function ChatWindow({ conversation, currentUser, onBack }: Props)
               onClick={startRecording}
               title="Click to record voice note"
             >
-              🎤
+              <Mic size={20} aria-hidden="true" />
             </button>
           )}
         </div>

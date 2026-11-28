@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { X } from 'lucide-react'
 import { api } from '../services/api'
 import { User, Conversation } from '../types'
 
@@ -68,7 +69,7 @@ export default function NewChatModal({ currentUser, onClose, onConversationCreat
       <div className="modal-box">
         <div className="modal-header">
           <span className="modal-title">Add Friend / New Chat</span>
-          <button className="modal-close-btn" onClick={onClose}>✕</button>
+          <button className="modal-close-btn" onClick={onClose}><X size={16} aria-hidden="true" /></button>
         </div>
 
         {/* Search by registered email */}
@@ -113,7 +114,7 @@ export default function NewChatModal({ currentUser, onClose, onConversationCreat
                 onClick={() => handleConnect(searchedUser)}
                 disabled={connecting}
               >
-                {connecting ? 'Connecting...' : '💬 Chat Now'}
+                {connecting ? 'Connecting...' : 'Start chat'}
               </button>
             </div>
           )}

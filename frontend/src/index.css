@@ -2453,3 +2453,52 @@ button:focus-visible, input:focus-visible, [role="button"]:focus-visible {
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation: none !important; transition: none !important; scroll-behavior: auto !important; }
 }
+
+/* Icon-based controls and message details */
+.dropdown-menu-item, .attachment-item, .context-menu-item { display: flex; align-items: center; gap: 10px; min-height: 44px; color: #20372c; }
+.context-menu-item.danger, .dropdown-menu-item.danger { color: #b3261e; }
+.action-btn { display: grid; place-items: center; min-width: 36px; min-height: 36px; color: #526252; }
+.action-btn:hover { color: #245c46; background: #edf3e8; transform: none; }
+.tick { display: inline-block; vertical-align: middle; }
+.message-bubble.received .tick { color: #526252; }
+.message-bubble.received .tick-read, .tick-read { color: #9fe0b8 !important; text-shadow: none; }
+.message-bubble.received .tick-read { color: #245c46 !important; }
+.recording-dot { width: 12px; height: 12px; border-radius: 50%; background: #d93025; display: inline-block; }
+.doc-icon, .doc-download-icon { display: grid; place-items: center; color: #245c46; }
+.message-bubble.sent .doc-icon, .message-bubble.sent .doc-download-icon { color: #fff; }
+.bubble-document-card, .bubble-doc-card { background: rgba(32,55,44,.07); border-color: rgba(32,55,44,.1); color: inherit; }
+.message-bubble.sent .bubble-doc-card, .message-bubble.sent .bubble-document-card { background: rgba(255,255,255,.14); color: #fff; }
+.message-bubble.sent .reply-sender, .message-bubble.sent .reply-context-name { color: #d5f0df; }
+.message-bubble.sent .message-reply-context { background: rgba(0,0,0,.14); border-left-color: #d5f0df; }
+.message-bubble.sent .reply-snippet, .message-bubble.sent .reply-context-text { color: rgba(255,255,255,.9); }
+.message-sender-name, .reply-sender, .reply-context-name { color: #245c46; }
+.inline-code { background: rgba(32,55,44,.1); color: #7a2e55; }
+.message-bubble.sent .inline-code { background: rgba(0,0,0,.2); color: #fff; }
+.message-deleted { display: inline-flex; }
+.message-mic-btn { display: grid; place-items: center; color: #245c46; cursor: pointer; border-radius: 12px; }
+.message-mic-btn:hover { background: #edf3e8; }
+.message-attach-btn { display: grid; place-items: center; }
+.chat-header-icon-btn, .sidebar-icon-btn, .modal-close-btn, .chat-search-clear, .pinned-unpin-btn, .reply-edit-cancel { display: grid; place-items: center; cursor: pointer; }
+.modal-close-btn { min-width: 44px; min-height: 44px; border-radius: 12px; }
+.chat-search-clear, .pinned-unpin-btn, .reply-edit-cancel { min-width: 44px; min-height: 44px; background: transparent; border: none; color: #526252; }
+.pinned-icon { color: #245c46; display: grid; place-items: center; }
+.recording-time { color: #b3261e; }
+.message-recording-bar { background: #fff; margin: 0 28px 24px; border: 1px solid #efc5c1; border-radius: 16px; }
+.recording-cancel-btn { background: #fff0ef; border-color: #efc5c1; color: #9b2920; }
+.call-btn { color: #20372c; background: #fff; border-color: #dce5d7; }
+.call-btn.hangup { color: #fff; }
+.call-encryption-badge { color: #245c46; background: #e7efdf; border-color: #d1e0c7; }
+.connect-btn, .btn-forward, .modal-search-btn, .recording-send-btn { box-shadow: none; min-height: 44px; }
+.search-result-card, .forward-preview { background: #f4f7ef; }
+.user-list-item.selected { background: #e7efdf; border-color: #c9dbbd; }
+.modal-header { padding: 20px 24px; }
+.modal-body, .profile-modal-form { padding: 20px 24px; }
+.reaction-chip { background: #fff; box-shadow: none; }
+.reaction-chip.mine, .reaction-chip.my-reaction { background: #e7efdf; border-color: #245c46; }
+.voice-player { background: rgba(32,55,44,.07); }
+.message-bubble.sent .voice-player { background: rgba(255,255,255,.14); }
+.voice-time { color: inherit; }
+.waveform-bar { background: rgba(32,55,44,.2); }
+.message-bubble.sent .waveform-bar { background: rgba(255,255,255,.35); }
+.waveform-bar.played { background: #245c46; }
+.message-bubble.sent .waveform-bar.played { background: #fff; }

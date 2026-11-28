@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { MessageCircle, SquarePen, Search, MoreHorizontal } from 'lucide-react'
+import { LogOut, MessageCircle, MoreHorizontal, Search, Settings, SquarePen, X } from 'lucide-react'
 import { api } from '../services/api'
 import { Conversation, User } from '../types'
 import NewChatModal from './NewChatModal'
@@ -142,7 +142,7 @@ export default function Sidebar({
                   setShowProfileModal(true)
                 }}
               >
-                ⚙️ Settings & Profile
+                <Settings size={16} aria-hidden="true" /> Settings &amp; profile
               </button>
               <button
                 className="dropdown-menu-item"
@@ -151,7 +151,7 @@ export default function Sidebar({
                   setShowModal(true)
                 }}
               >
-                ✏️ New Chat
+                <SquarePen size={16} aria-hidden="true" /> New chat
               </button>
               <div className="dropdown-divider" />
               <button
@@ -161,7 +161,7 @@ export default function Sidebar({
                   onLogout()
                 }}
               >
-                🚪 Log out
+                <LogOut size={16} aria-hidden="true" /> Log out
               </button>
             </div>
           )}
@@ -182,7 +182,7 @@ export default function Sidebar({
             autoFocus
           />
           {search && (
-            <button className="chat-search-clear" onClick={() => setSearch('')}>✕</button>
+            <button className="chat-search-clear" onClick={() => setSearch('')}><X size={16} aria-hidden="true" /></button>
           )}
         </div>
       )}

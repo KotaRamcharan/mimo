@@ -1,4 +1,5 @@
 import { useState, useEffect } from 'react'
+import { X, LogOut } from 'lucide-react'
 import { api } from '../services/api'
 import { User } from '../types'
 
@@ -70,7 +71,7 @@ export default function ProfileModal({ currentUser, onClose, onUserUpdated, onLo
       <div className="modal-box profile-modal-box">
         <div className="modal-header">
           <span className="modal-title">Settings & Profile</span>
-          <button className="modal-close-btn" onClick={onClose}>✕</button>
+          <button className="modal-close-btn" onClick={onClose}><X size={16} aria-hidden="true" /></button>
         </div>
 
         <form className="profile-modal-form" onSubmit={handleSave}>
@@ -129,7 +130,7 @@ export default function ProfileModal({ currentUser, onClose, onUserUpdated, onLo
 
           {/* Privacy Section */}
           <div className="profile-privacy-section">
-            <h4 className="privacy-heading">🔒 Privacy Settings</h4>
+            <h4 className="privacy-heading">Privacy settings</h4>
 
             <div className="privacy-option">
               <div>
@@ -174,7 +175,7 @@ export default function ProfileModal({ currentUser, onClose, onUserUpdated, onLo
                 onLogout()
               }}
             >
-              🚪 Log Out
+              <LogOut size={16} aria-hidden="true" /> Log out
             </button>
           )}
         </form>
