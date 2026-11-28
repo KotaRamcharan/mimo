@@ -16,6 +16,9 @@ out/
 .env.*
 !.env.example
 *.local
+*.key
+*.pem
+.agents/
 
 # Logs
 logs

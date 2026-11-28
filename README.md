@@ -20,8 +20,7 @@
 - **⚡ Real-Time Messaging (<20ms latency)**: Dual-layer real-time architecture utilizing Supabase Broadcast WebSockets and PostgreSQL change listeners.
 - **👥 1-on-1 & Group Chats**: Create direct chats or group conversations with custom names and group profile pictures.
 - **📸 Media Sharing**: Upload and send photos and videos seamlessly using Supabase Storage.
-- **🔑 1-Click Instant Demo Logins**: Test instantly with pre-configured **Alice** and **Bob** accounts—no password or email verification hassles.
-- **🔒 Full Supabase Authentication**: Supports standard Email/Password sign-up/sign-in as well as OAuth providers.
+- **🔒 Full Supabase Authentication**: Supports standard Email/Password sign-up/sign-in with secure profile management.
 - **🎨 Pure External CSS**: Fully organized styling with Tailwind CSS and external stylesheets; zero inline styles.
 - **🌓 Dark & Light Mode**: Theme switching with instant persistence.
 - **📹 Video Calling**: Integrated 1-on-1 and group video calls powered by ZegoCloud.
@@ -167,36 +166,36 @@ npm run dev
 
 ---
 
-## 🧪 Testing with 2 Users (Real-Time Chat)
+## 🧪 Testing Real-Time Chat Across Two Accounts
 
 To see real-time messaging in action across two accounts simultaneously:
 
-1. **Window 1 (User A — Alice)**:
-   - Open your browser and navigate to: **[http://localhost:5173/](http://localhost:5173/)**
-   - Click the green **"Login as Alice"** button in the *1-Click Instant Demo Login* box.
-2. **Window 2 (User B — Bob)**:
+1. **Window 1 (User A)**:
+   - Open your browser and navigate to the application URL.
+   - Create an account or sign in with your primary email.
+2. **Window 2 (User B)**:
    - Open an **Incognito / Private Window** (`Ctrl + Shift + N` on Windows/Linux or `Cmd + Shift + N` on macOS).
-   - Navigate to: **[http://localhost:5173/](http://localhost:5173/)**
-   - Click **"Login as Bob"**.
+   - Navigate to the application URL.
+   - Create a second account with a different email address.
 3. **Chat**:
-   - Position both windows side-by-side.
-   - Click into the conversation between Alice and Bob (or click the `<+>` icon to create a new chat).
+   - In either window, click the new chat button (`+`) and select the other user.
    - Type a message and hit **Enter**—watch it appear on the other screen **instantly in real-time**!
 
 ---
 
 ## 📡 API Reference
 
-The backend runs on `http://localhost:5000` (and is proxied transparently by Vite at `/api/*`):
+The backend exposes the following REST API endpoints:
 
 | Method | Endpoint | Description |
 |---|---|---|
 | `GET` | `/api/health` | Service health status |
-| `GET` | `/api/auth/demo-login?user=alice\|bob` | Generates OTP magic token for instant demo login |
-| `POST` | `/api/conversations` | Creates a new conversation and adds participants |
-| `GET` | `/api/conversations/user/:userId` | Retrieves all conversations for a specific user |
+| `POST` | `/api/auth/signup` | Register a new user |
+| `POST` | `/api/auth/login` | Authenticate an existing user |
+| `POST` | `/api/conversations` | Creates a new conversation |
+| `GET` | `/api/conversations?userId=:id` | Retrieves all conversations for a user |
 | `GET` | `/api/messages/:conversationId` | Retrieves all messages in a conversation |
-| `POST` | `/api/messages` | Inserts and persists a new message |
+| `POST` | `/api/messages` | Inserts and broadcasts a new message |
 | `GET` | `/api/users?exclude=:userId` | Retrieves available users for starting chats |
 
 ---

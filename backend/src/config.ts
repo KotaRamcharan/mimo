@@ -4,19 +4,30 @@ import { createClient } from '@supabase/supabase-js'
 dotenv.config()
 
 export const PORT = process.env.PORT || 5000
-export const SUPABASE_URL = process.env.SUPABASE_URL || 'https://xjsinnaheuffqrhmlmwk.supabase.co'
-export const SUPABASE_ANON_KEY = process.env.SUPABASE_ANON_KEY || 'sb_publishable_O-Ys0cXfrznDYFsYuUAf6Q_sJsbSt9b'
-export const SUPABASE_SERVICE_ROLE_KEY = process.env.SUPABASE_SERVICE_ROLE_KEY || 'sb_secret_RFuO6tlzqPfpyuyXgfKEXw_FgSIq0Re'
+export const SUPABASE_URL = process.env.SUPABASE_URL || ''
+export const SUPABASE_ANON_KEY = process.env.SUPABASE_ANON_KEY || ''
+export const SUPABASE_SERVICE_ROLE_KEY = process.env.SUPABASE_SERVICE_ROLE_KEY || ''
 export const CLIENT_URL = process.env.CLIENT_URL || 'http://localhost:5173'
 
+if (!SUPABASE_URL || !SUPABASE_SERVICE_ROLE_KEY) {
+  console.warn('⚠️ Warning: SUPABASE_URL or SUPABASE_SERVICE_ROLE_KEY is not set in environment variables.')
+}
+
 // Admin client bypasses RLS policies cleanly
-export const supabaseAdmin = createClient(SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY, {
-  auth: {
-    autoRefreshToken: false,
-    persistSession: false,
-  },
-})
+export const supabaseAdmin = createClient(
+  SUPABASE_URL || 'https://placeholder.supabase.co',
+  SUPABASE_SERVICE_ROLE_KEY || 'placeholder_service_role_key',
+  {
+    auth: {
+      autoRefreshToken: false,
+      persistSession: false,
+    },
+  }
+)
 
 // Standard public client
-export const supabasePublic = createClient(SUPABASE_URL, SUPABASE_ANON_KEY)
+export const supabasePublic = createClient(
+  SUPABASE_URL || 'https://placeholder.supabase.co',
+  SUPABASE_ANON_KEY || 'placeholder_anon_key'
+)
 

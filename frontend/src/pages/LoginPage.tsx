@@ -43,21 +43,6 @@ export default function LoginPage({ onLogin }: Props) {
     }
   }
 
-  async function handleDemoLogin(demoUser: 'alice' | 'bob') {
-    setError('')
-    setSuccess('')
-    setLoading(true)
-    try {
-      const user = await api.demoLogin(demoUser)
-      localStorage.setItem('currentUser', JSON.stringify(user))
-      onLogin(user)
-    } catch (err: any) {
-      setError(err.message || `Demo login as ${demoUser} failed`)
-    } finally {
-      setLoading(false)
-    }
-  }
-
   return (
     <div className="login-page">
       <div className="login-card">
@@ -101,6 +86,7 @@ export default function LoginPage({ onLogin }: Props) {
                 placeholder="Enter your name"
                 value={name}
                 onChange={(e) => setName(e.target.value)}
+                autoComplete="name"
               />
             </div>
           )}
@@ -113,6 +99,7 @@ export default function LoginPage({ onLogin }: Props) {
               placeholder="name@example.com"
               value={email}
               onChange={(e) => setEmail(e.target.value)}
+              autoComplete="email"
               required
             />
           </div>
@@ -125,6 +112,7 @@ export default function LoginPage({ onLogin }: Props) {
               placeholder="••••••••"
               value={password}
               onChange={(e) => setPassword(e.target.value)}
+              autoComplete={mode === 'login' ? 'current-password' : 'new-password'}
               required
             />
           </div>
@@ -134,27 +122,9 @@ export default function LoginPage({ onLogin }: Props) {
           </button>
         </form>
 
-        {/* 1-Click Demo Accounts */}
-        <div className="login-demo-section">
-          <div className="demo-title">Instant 1-Click Demo Test</div>
-          <div className="demo-buttons">
-            <button
-              type="button"
-              className="demo-btn"
-              onClick={() => handleDemoLogin('alice')}
-              disabled={loading}
-            >
-              👩 Alice (Demo)
-            </button>
-            <button
-              type="button"
-              className="demo-btn"
-              onClick={() => handleDemoLogin('bob')}
-              disabled={loading}
-            >
-              👨 Bob (Demo)
-            </button>
-          </div>
+        {/* Security & Privacy Footer */}
+        <div className="login-security-badge">
+          <span>🔒</span> End-to-end encrypted messaging
         </div>
       </div>
     </div>

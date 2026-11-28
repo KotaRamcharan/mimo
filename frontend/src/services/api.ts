@@ -5,17 +5,6 @@ const API_BASE = import.meta.env.VITE_API_URL || (import.meta.env.PROD ? `${DEFA
 
 export const api = {
   // Auth
-  async demoLogin(user: 'alice' | 'bob'): Promise<User> {
-    const res = await fetch(`${API_BASE}/auth/demo`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ user }),
-    })
-    const data = await res.json()
-    if (!res.ok) throw new Error(data.error || 'Demo login failed')
-    return data.user
-  },
-
   async login(email: string, password: string): Promise<User> {
     const res = await fetch(`${API_BASE}/auth/login`, {
       method: 'POST',
