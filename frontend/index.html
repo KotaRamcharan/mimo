@@ -35,6 +35,20 @@
     <!-- Favicon & Icons -->
     <link rel="icon" type="image/svg+xml" href="/favicon.ico" />
     <link rel="apple-touch-icon" href="/favicon.ico" />
+    <script>
+      (function () {
+        try {
+          var pref = localStorage.getItem('mimo_theme');
+          var resolved =
+            pref === 'dark' ||
+            (pref === 'system' && window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches)
+              ? 'dark'
+              : 'light';
+          document.documentElement.setAttribute('data-theme', resolved);
+          document.documentElement.style.colorScheme = resolved;
+        } catch (e) {}
+      })();
+    </script>
 
     <!-- Schema.org JSON-LD Structured Data for SEO -->
     <script type="application/ld+json">

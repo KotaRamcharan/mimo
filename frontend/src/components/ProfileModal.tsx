@@ -1,7 +1,8 @@
 import { useState, useEffect } from 'react'
-import { X, LogOut } from 'lucide-react'
+import { X, LogOut, Sun, Moon, Monitor } from 'lucide-react'
 import { api } from '../services/api'
 import { User } from '../types'
+import { applyTheme, getStoredTheme, resolveTheme, THEME_STORAGE_KEY, ThemePreference } from '../utils/theme'
 
 interface Props {
   currentUser: User
@@ -14,11 +15,14 @@ export default function ProfileModal({ currentUser, onClose, onUserUpdated, onLo
   const [name, setName] = useState(currentUser.name || '')
   const [about, setAbout] = useState(currentUser.about || 'Hey there! I am using Mimo.')
   const [imageUrl, setImageUrl] = useState(currentUser.image || '')
+  const [theme, setTheme] = useState<ThemePreference>(getStoredTheme)
   const [readReceipts, setReadReceipts] = useState(true)
   const [lastSeenVisibility, setLastSeenVisibility] = useState('everyone')
   const [saving, setSaving] = useState(false)
   const [message, setMessage] = useState('')
   const [error, setError] = useState('')
+
+  const isDarkActive = resolveTheme(theme) === 'dark'
 
   useEffect(() => {
     api.getSettings(currentUser.id)
@@ -26,10 +30,26 @@ export default function ProfileModal({ currentUser, onClose, onUserUpdated, onLo
         if (settings) {
           if (settings.read_receipts !== undefined) setReadReceipts(settings.read_receipts)
           if (settings.last_seen_visibility) setLastSeenVisibility(settings.last_seen_visibility)
+          if (settings.theme === 'dark' || settings.theme === 'light') {
+            setTheme(settings.theme)
+            applyTheme(settings.theme)
+          } else if (settings.theme === 'system' && localStorage.getItem(THEME_STORAGE_KEY) === 'system') {
+            setTheme('system')
+            applyTheme('system')
+          }
         }
       })
       .catch(() => {})
   }, [currentUser.id])
+
+  function handleThemeChange(nextTheme: ThemePreference) {
+    setTheme(nextTheme)
+    applyTheme(nextTheme)
+    api.updateProfile({
+      id: currentUser.id,
+      settings: { theme: nextTheme },
+    }).catch(() => {})
+  }
 
   async function handleSave(e: React.FormEvent) {
     e.preventDefault()
@@ -46,6 +66,7 @@ export default function ProfileModal({ currentUser, onClose, onUserUpdated, onLo
         settings: {
           read_receipts: readReceipts,
           last_seen_visibility: lastSeenVisibility,
+          theme,
         },
       })
 
@@ -126,6 +147,58 @@ export default function ProfileModal({ currentUser, onClose, onUserUpdated, onLo
               onChange={(e) => setAbout(e.target.value)}
               placeholder="Hey there! I am using Mimo."
             />
+          </div>
+
+          {/* Appearance / Dark Mode Section */}
+          <div className="profile-privacy-section">
+            <h4 className="privacy-heading">Appearance</h4>
+
+            <div className="privacy-option">
+              <div>
+                <div className="privacy-option-title">Dark Mode</div>
+                <div className="privacy-option-desc">Switch between light and dark theme</div>
+              </div>
+              <button
+                type="button"
+                role="switch"
+                aria-checked={isDarkActive}
+                aria-label="Toggle dark mode"
+                className={`theme-switch ${isDarkActive ? 'checked' : ''}`}
+                onClick={() => handleThemeChange(isDarkActive ? 'light' : 'dark')}
+              >
+                <span className="theme-switch-thumb" />
+              </button>
+            </div>
+
+            <div className="theme-segmented" role="radiogroup" aria-label="Theme preference">
+              <button
+                type="button"
+                role="radio"
+                aria-checked={theme === 'light'}
+                className={`theme-segment-btn ${theme === 'light' ? 'active' : ''}`}
+                onClick={() => handleThemeChange('light')}
+              >
+                <Sun size={14} aria-hidden="true" /> Light
+              </button>
+              <button
+                type="button"
+                role="radio"
+                aria-checked={theme === 'dark'}
+                className={`theme-segment-btn ${theme === 'dark' ? 'active' : ''}`}
+                onClick={() => handleThemeChange('dark')}
+              >
+                <Moon size={14} aria-hidden="true" /> Dark
+              </button>
+              <button
+                type="button"
+                role="radio"
+                aria-checked={theme === 'system'}
+                className={`theme-segment-btn ${theme === 'system' ? 'active' : ''}`}
+                onClick={() => handleThemeChange('system')}
+              >
+                <Monitor size={14} aria-hidden="true" /> System
+              </button>
+            </div>
           </div>
 
           {/* Privacy Section */}
