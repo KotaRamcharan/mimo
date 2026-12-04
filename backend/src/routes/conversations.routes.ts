@@ -136,7 +136,7 @@ conversationsRouter.post('/', async (req: Request, res: Response) => {
               id: uid,
               email: userEmail,
               name: authData.user.user_metadata?.full_name || userEmail.split('@')[0] || 'User',
-              about: 'Hey there! I am using Mimo.',
+              about: 'Hey there! I am using Mino.',
               image: `https://api.dicebear.com/7.x/avataaars/svg?seed=${userEmail}`,
               is_online: true,
             })

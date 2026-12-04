@@ -1,7 +1,8 @@
 import { useState, memo } from 'react'
-import { Check, CheckCheck, FileText, Download, Star, Smile, Reply, MoreVertical, Pin, Pencil, Copy, Trash2 } from 'lucide-react'
+import { Check, CheckCheck, FileText, Download, Star, Smile, Reply, MoreVertical, Pin, Pencil, Copy, Trash2, Image as ImageIcon, Video, Mic } from 'lucide-react'
 import { Message, User, Reaction } from '../types'
 import VoicePlayer from './VoicePlayer'
+import { getMessageKind } from '../utils/media'
 
 interface Props {
   message: Message
@@ -89,6 +90,7 @@ function MessageBubble({
     return acc
   }, {})
   const myReaction = message.reactions?.find((r) => r.user_id === currentUser.id)?.emoji
+  const msgKind = getMessageKind(message)
 
   return (
     <div id={`msg-${message.id}`} className={`message-bubble-wrapper ${isSent ? 'sent' : 'received'}`}>
@@ -99,19 +101,7 @@ function MessageBubble({
         {/* Reply context */}
         {message.reply_to && (() => {
           const content = message.reply_to.content || ''
-          const isImg =
-            message.reply_to.message_type === 'image' ||
-            /\.(jpeg|jpg|gif|png|webp|svg)($|\?)/i.test(content) ||
-            content.includes('/storage/v1/object/public/media/') ||
-            content.startsWith('data:image/')
-
-          const isVid =
-            message.reply_to.message_type === 'video' ||
-            /\.(mp4|webm|mov)($|\?)/i.test(content)
-
-          const isAud =
-            message.reply_to.message_type === 'audio' ||
-            message.reply_to.message_type === 'voice'
+          const replyKind = getMessageKind(message.reply_to)
 
           return (
             <div
@@ -128,21 +118,33 @@ function MessageBubble({
             >
               <div className="reply-context-info">
                 <span className="reply-context-name">{message.reply_to.sender_name || 'Message'}</span>
-                {isImg ? (
-                  <span className="reply-context-media-label">📷 Photo</span>
-                ) : isVid ? (
-                  <span className="reply-context-media-label">🎥 Video</span>
-                ) : isAud ? (
-                  <span className="reply-context-media-label">🎤 Voice message</span>
+                {replyKind === 'image' ? (
+                  <span className="reply-context-media-label">
+                    <ImageIcon size={13} aria-hidden="true" /> Photo
+                  </span>
+                ) : replyKind === 'video' ? (
+                  <span className="reply-context-media-label">
+                    <Video size={13} aria-hidden="true" /> Video
+                  </span>
+                ) : replyKind === 'audio' ? (
+                  <span className="reply-context-media-label">
+                    <Mic size={13} aria-hidden="true" /> Voice message
+                  </span>
+                ) : replyKind === 'document' ? (
+                  <span className="reply-context-media-label">
+                    <FileText size={13} aria-hidden="true" /> Document
+                  </span>
                 ) : (
                   <span className="reply-context-text">{content.slice(0, 80)}</span>
                 )}
               </div>
-              {isImg && (
+              {replyKind === 'image' && (
                 <img
                   src={content}
                   alt="Photo preview"
                   className="reply-context-thumbnail"
+                  loading="lazy"
+                  decoding="async"
                   onError={(e) => {
                     (e.target as HTMLElement).style.display = 'none'
                   }}
@@ -163,22 +165,24 @@ function MessageBubble({
         )}
 
         {/* Content */}
-        {message.message_type === 'image' ? (
+        {msgKind === 'image' ? (
           <div className="bubble-media-container">
             <img
               src={message.content}
-              alt="Photo"
+              alt="Shared photo"
               className="bubble-media-img"
-              onClick={() => window.open(message.content, '_blank')}
+              loading="lazy"
+              decoding="async"
+              onClick={() => window.open(message.content, '_blank', 'noopener,noreferrer')}
             />
           </div>
-        ) : message.message_type === 'video' ? (
+        ) : msgKind === 'video' ? (
           <div className="bubble-media-container">
-            <video src={message.content} controls className="bubble-media-video" />
+            <video src={message.content} controls preload="metadata" className="bubble-media-video" />
           </div>
-        ) : message.message_type === 'voice' || message.message_type === 'audio' ? (
+        ) : msgKind === 'audio' ? (
           <VoicePlayer audioUrl={message.content} />
-        ) : message.message_type === 'document' ? (
+        ) : msgKind === 'document' ? (
           <a
             href={message.content}
             target="_blank"
@@ -265,15 +269,19 @@ function MessageBubble({
           {onPin && (
             <button className="context-menu-item" onClick={() => onPin(message)}><Pin size={15} aria-hidden="true" /> Pin</button>
           )}
-          {isSent && <button className="context-menu-item" onClick={() => onEdit(message)}><Pencil size={15} aria-hidden="true" /> Edit</button>}
-          <button
-            className="context-menu-item"
-            onClick={() => {
-              navigator.clipboard.writeText(message.content)
-            }}
-          >
-            <Copy size={15} aria-hidden="true" /> Copy
-          </button>
+          {isSent && msgKind === 'text' && (
+            <button className="context-menu-item" onClick={() => onEdit(message)}><Pencil size={15} aria-hidden="true" /> Edit</button>
+          )}
+          {msgKind === 'text' && (
+            <button
+              className="context-menu-item"
+              onClick={() => {
+                navigator.clipboard.writeText(message.content)
+              }}
+            >
+              <Copy size={15} aria-hidden="true" /> Copy
+            </button>
+          )}
           {isSent && (
             <button className="context-menu-item danger" onClick={() => onDelete(message, true)}>
               <Trash2 size={15} aria-hidden="true" /> Delete for everyone

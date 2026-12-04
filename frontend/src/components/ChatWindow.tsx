@@ -1,12 +1,14 @@
-import { useEffect, useRef, useState, useCallback } from 'react'
-import { ArrowLeft, Video, Phone, Search, MoreVertical, X, Paperclip, Mic, Pin, Download, Trash2, Image, FileText, Check, Send } from 'lucide-react'
+import { useEffect, useRef, useState, useCallback, useMemo } from 'react'
+import { ArrowLeft, Video, Phone, Search, MoreVertical, X, Paperclip, Mic, Pin, Download, Trash2, Image, Image as ImageIcon, Video as VideoIcon, FileText, Check, Send, Camera } from 'lucide-react'
 import { api } from '../services/api'
 import { Conversation, Message, User, TypingPayload, PresencePayload, Reaction } from '../types'
 import MessageBubble from './MessageBubble'
 import ForwardModal from './ForwardModal'
 import CallModal from './CallModal'
+import CameraModal from './CameraModal'
 import { useConversationSocket } from '../hooks/useSocket'
-import { sendSocketMessage, emitReact, emitEdit, emitDelete, emitStar, emitPin } from '../services/socket'
+import { sendSocketMessage, emitReact, emitEdit, emitDelete, emitStar, emitPin, emitMarkRead } from '../services/socket'
+import { getMessageKind, getMediaLabel, getMessagePreviewText } from '../utils/media'
 
 interface Props {
   conversation: Conversation
@@ -54,14 +56,16 @@ export default function ChatWindow({ conversation, currentUser, onBack }: Props)
   const [showChatMenu, setShowChatMenu] = useState(false)
   const [contextMenu, setContextMenu] = useState<{ messageId: string; x: number; y: number } | null>(null)
 
-  // Media & Calls state
+  // Media, Camera & Calls state
   const [activeCall, setActiveCall] = useState<'voice' | 'video' | null>(null)
   const [showAttachMenu, setShowAttachMenu] = useState(false)
+  const [showCameraModal, setShowCameraModal] = useState(false)
   const [isRecording, setIsRecording] = useState(false)
   const [recordingSeconds, setRecordingSeconds] = useState(0)
   const [uploadingMedia, setUploadingMedia] = useState(false)
 
   const bottomRef = useRef<HTMLDivElement>(null)
+  const initialScrollDoneRef = useRef(false)
   const inputRef = useRef<HTMLInputElement>(null)
   const mediaInputRef = useRef<HTMLInputElement>(null)
   const docInputRef = useRef<HTMLInputElement>(null)
@@ -87,6 +91,7 @@ export default function ChatWindow({ conversation, currentUser, onBack }: Props)
 
   // ── Load messages with instant cache ─────────────────────
   useEffect(() => {
+    initialScrollDoneRef.current = false
     setReplyTo(null)
     setEditingMessage(null)
     setSearchQuery('')
@@ -98,9 +103,10 @@ export default function ChatWindow({ conversation, currentUser, onBack }: Props)
       setMessages(cached)
       setLoading(false)
       const pinned = cached.find((m) => (m as any).is_pinned)
-      if (pinned) setPinnedMessage(pinned)
+      setPinnedMessage(pinned || null)
     } else {
       setMessages([])
+      setPinnedMessage(null)
       setLoading(true)
     }
 
@@ -109,16 +115,23 @@ export default function ChatWindow({ conversation, currentUser, onBack }: Props)
         setMessages(msgs)
         conversationMessagesCache.set(conversation.id, msgs)
         const pinned = msgs.find((m) => (m as any).is_pinned)
-        if (pinned) setPinnedMessage(pinned)
+        setPinnedMessage(pinned || null)
       })
       .catch(console.error)
       .finally(() => setLoading(false))
   }, [conversation.id])
 
-  // ── Auto-scroll ──────────────────────────────────────────
+  // Keep cache synced and auto-scroll smoothly only after initial jump
   useEffect(() => {
-    bottomRef.current?.scrollIntoView({ behavior: 'smooth' })
-  }, [messages])
+    if (messages.length > 0) {
+      conversationMessagesCache.set(conversation.id, messages)
+    }
+    const behavior = initialScrollDoneRef.current ? 'smooth' : 'auto'
+    bottomRef.current?.scrollIntoView({ behavior })
+    if (messages.length > 0) {
+      initialScrollDoneRef.current = true
+    }
+  }, [messages, conversation.id])
 
   // ── Socket listener ──────────────────────────────────────
   const { handleTyping, markRead } = useConversationSocket({
@@ -130,8 +143,10 @@ export default function ChatWindow({ conversation, currentUser, onBack }: Props)
         if (prev.find((m) => m.id === msg.id || m.client_id === msg.client_id)) return prev
         return [...prev, msg]
       })
-      markRead(conversation.id, [msg.id])
-    }, [conversation.id]),
+      if (msg.sender_id !== currentUser.id) {
+        emitMarkRead(conversation.id, [msg.id])
+      }
+    }, [conversation.id, currentUser.id]),
 
     onMessageStatus: useCallback(({ messageId, messageIds, status }) => {
       const ids = messageIds || (messageId ? [messageId] : [])
@@ -262,64 +277,102 @@ export default function ChatWindow({ conversation, currentUser, onBack }: Props)
     )
   }
 
-  // ── File upload handling ─────────────────────────────────
-  async function handleFileSelect(e: React.ChangeEvent<HTMLInputElement>) {
-    const file = e.target.files?.[0]
-    if (!file) return
+  // ── Shared file upload helper (used by picker + camera) ──
+  async function uploadAndSendFile(file: File) {
     setShowAttachMenu(false)
     setUploadingMedia(true)
+
+    let msgType: 'image' | 'video' | 'audio' | 'document' = 'document'
+    if (file.type.startsWith('image/')) msgType = 'image'
+    else if (file.type.startsWith('video/')) msgType = 'video'
+    else if (file.type.startsWith('audio/')) msgType = 'audio'
+
+    const clientId = generateClientId()
+    const previewUrl = (msgType === 'image' || msgType === 'video') ? URL.createObjectURL(file) : ''
+
+    if (previewUrl) {
+      const optimistic: Message = {
+        id: clientId,
+        client_id: clientId,
+        conversation_id: conversation.id,
+        sender_id: currentUser.id,
+        sender_name: currentUser.name,
+        content: previewUrl,
+        message_type: msgType,
+        status: 'pending',
+        reactions: [],
+        created_at: new Date().toISOString(),
+      }
+      setMessages((prev) => [...prev, optimistic])
+    }
 
     try {
       const reader = new FileReader()
       reader.onload = async () => {
-        const base64 = reader.result as string
-        const uploadRes = await api.uploadMedia(file.name, file.type, base64, currentUser.id)
+        try {
+          const base64 = reader.result as string
+          const uploadRes = await api.uploadMedia(file.name, file.type, base64, currentUser.id)
 
-        let msgType: 'image' | 'video' | 'audio' | 'document' = 'document'
-        if (file.type.startsWith('image/')) msgType = 'image'
-        else if (file.type.startsWith('video/')) msgType = 'video'
-        else if (file.type.startsWith('audio/')) msgType = 'audio'
-
-        const clientId = generateClientId()
-        const optimistic: Message = {
-          id: clientId,
-          client_id: clientId,
-          conversation_id: conversation.id,
-          sender_id: currentUser.id,
-          sender_name: currentUser.name,
-          content: uploadRes.url,
-          message_type: msgType,
-          status: 'pending',
-          reactions: [],
-          created_at: new Date().toISOString(),
-        }
-
-        setMessages((prev) => [...prev, optimistic])
-
-        sendSocketMessage(
-          {
-            clientId,
-            conversationId: conversation.id,
-            senderId: currentUser.id,
-            senderName: currentUser.name,
-            content: uploadRes.url,
-            messageType: msgType,
-          },
-          (res) => {
-            if (res.success && res.message) {
-              setMessages((prev) =>
-                prev.map((m) => (m.client_id === clientId ? { ...res.message!, status: res.status as any } : m))
-              )
+          if (!previewUrl) {
+            const optimistic: Message = {
+              id: clientId,
+              client_id: clientId,
+              conversation_id: conversation.id,
+              sender_id: currentUser.id,
+              sender_name: currentUser.name,
+              content: uploadRes.url,
+              message_type: msgType,
+              status: 'pending',
+              reactions: [],
+              created_at: new Date().toISOString(),
             }
+            setMessages((prev) => [...prev, optimistic])
           }
-        )
-        setUploadingMedia(false)
+
+          sendSocketMessage(
+            {
+              clientId,
+              conversationId: conversation.id,
+              senderId: currentUser.id,
+              senderName: currentUser.name,
+              content: uploadRes.url,
+              messageType: msgType,
+            },
+            (res) => {
+              if (res.success && res.message) {
+                setMessages((prev) =>
+                  prev.map((m) => (m.client_id === clientId ? { ...res.message!, status: res.status as any } : m))
+                )
+              }
+              if (previewUrl) URL.revokeObjectURL(previewUrl)
+            }
+          )
+        } catch (err: any) {
+          if (previewUrl) {
+            setMessages((prev) => prev.filter((m) => m.client_id !== clientId))
+            URL.revokeObjectURL(previewUrl)
+          }
+          alert('Upload failed: ' + err.message)
+        } finally {
+          setUploadingMedia(false)
+        }
       }
       reader.readAsDataURL(file)
     } catch (err: any) {
+      if (previewUrl) {
+        setMessages((prev) => prev.filter((m) => m.client_id !== clientId))
+        URL.revokeObjectURL(previewUrl)
+      }
       alert('Upload failed: ' + err.message)
       setUploadingMedia(false)
     }
+  }
+
+  function handleFileSelect(e: React.ChangeEvent<HTMLInputElement>) {
+    const file = e.target.files?.[0]
+    e.target.value = ''
+    if (!file) return
+    uploadAndSendFile(file)
   }
 
   // ── Voice recording handling ─────────────────────────────
@@ -488,13 +541,17 @@ export default function ChatWindow({ conversation, currentUser, onBack }: Props)
   function handleExportChat() {
     setShowChatMenu(false)
     const transcript = messages
-      .map((m) => `[${new Date(m.created_at).toLocaleString()}] ${m.sender_name || 'User'}: ${m.content}`)
+      .map((m) => {
+        const kind = getMessageKind(m)
+        const body = kind === 'text' ? m.content : `[${getMediaLabel(kind)}]`
+        return `[${new Date(m.created_at).toLocaleString()}] ${m.sender_name || 'User'}: ${body}`
+      })
       .join('\n')
     const blob = new Blob([transcript], { type: 'text/plain;charset=utf-8' })
     const url = URL.createObjectURL(blob)
     const a = document.createElement('a')
     a.href = url
-    a.download = `Mimo_Chat_${conversation.name.replace(/[^a-zA-Z0-9]/g, '_')}.txt`
+    a.download = `Mino_Chat_${conversation.name.replace(/[^a-zA-Z0-9]/g, '_')}.txt`
     a.click()
     URL.revokeObjectURL(url)
   }
@@ -515,9 +572,17 @@ export default function ChatWindow({ conversation, currentUser, onBack }: Props)
 
   const statusText = isOnline ? 'Online' : formatLastSeen(lastSeen)
 
-  const displayedMessages = searchQuery.trim()
-    ? messages.filter((m) => m.content?.toLowerCase().includes(searchQuery.toLowerCase()))
-    : messages
+  const displayedMessages = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase()
+    if (!q) return messages
+    return messages.filter((m) => {
+      const kind = getMessageKind(m)
+      if (kind !== 'text') {
+        return getMediaLabel(kind).toLowerCase().includes(q)
+      }
+      return m.content?.toLowerCase().includes(q)
+    })
+  }, [messages, searchQuery])
 
   return (
     <div
@@ -615,16 +680,41 @@ export default function ChatWindow({ conversation, currentUser, onBack }: Props)
       )}
 
       {/* Pinned message banner */}
-      {pinnedMessage && (
-        <div className="pinned-message-banner">
-          <div className="pinned-icon">📌</div>
-          <div className="pinned-info">
-            <span className="pinned-label">Pinned Message</span>
-            <span className="pinned-text">{pinnedMessage.content}</span>
+      {pinnedMessage && (() => {
+        const pinnedKind = getMessageKind(pinnedMessage)
+        return (
+          <div className="pinned-message-banner">
+            <div className="pinned-icon"><Pin size={15} aria-hidden="true" /></div>
+            {pinnedKind === 'image' && (
+              <img
+                src={pinnedMessage.content}
+                alt="Pinned photo"
+                className="pinned-thumbnail"
+                loading="lazy"
+                decoding="async"
+                onError={(e) => { (e.target as HTMLElement).style.display = 'none' }}
+              />
+            )}
+            <div className="pinned-info">
+              <span className="pinned-label">Pinned Message</span>
+              <span className="pinned-text">
+                {pinnedKind === 'image' ? (
+                  <span className="media-label-inline"><ImageIcon size={13} aria-hidden="true" /> Photo</span>
+                ) : pinnedKind === 'video' ? (
+                  <span className="media-label-inline"><VideoIcon size={13} aria-hidden="true" /> Video</span>
+                ) : pinnedKind === 'audio' ? (
+                  <span className="media-label-inline"><Mic size={13} aria-hidden="true" /> Voice message</span>
+                ) : pinnedKind === 'document' ? (
+                  <span className="media-label-inline"><FileText size={13} aria-hidden="true" /> Document</span>
+                ) : (
+                  getMessagePreviewText(pinnedMessage)
+                )}
+              </span>
+            </div>
+            <button className="pinned-unpin-btn" onClick={() => handlePin(pinnedMessage)} title="Unpin"><X size={16} aria-hidden="true" /></button>
           </div>
-          <button className="pinned-unpin-btn" onClick={() => handlePin(pinnedMessage)} title="Unpin"><X size={16} aria-hidden="true" /></button>
-        </div>
-      )}
+        )
+      })()}
 
       {/* Messages */}
       <div className="messages-area">
@@ -657,28 +747,18 @@ export default function ChatWindow({ conversation, currentUser, onBack }: Props)
       {(replyTo || editingMessage) && (() => {
         const target = editingMessage || replyTo
         const content = target?.content || ''
-        const isImg =
-          target?.message_type === 'image' ||
-          /\.(jpeg|jpg|gif|png|webp|svg)($|\?)/i.test(content) ||
-          content.includes('/storage/v1/object/public/media/') ||
-          content.startsWith('data:image/')
-
-        const isVid =
-          target?.message_type === 'video' ||
-          /\.(mp4|webm|mov)($|\?)/i.test(content)
-
-        const isAud =
-          target?.message_type === 'audio' ||
-          target?.message_type === 'voice'
+        const kind = getMessageKind(target)
 
         return (
           <div className="reply-edit-banner">
             <div className="reply-edit-left">
-              {isImg && (
+              {kind === 'image' && (
                 <img
                   src={content}
                   alt="Preview"
                   className="reply-edit-thumbnail"
+                  loading="lazy"
+                  decoding="async"
                   onError={(e) => {
                     (e.target as HTMLElement).style.display = 'none'
                   }}
@@ -689,12 +769,14 @@ export default function ChatWindow({ conversation, currentUser, onBack }: Props)
                   {editingMessage ? 'Editing message' : `Replying to ${replyTo?.sender_name || 'message'}`}
                 </span>
                 <span className="reply-edit-content">
-                  {isImg ? (
-                    '📷 Photo'
-                  ) : isVid ? (
-                    '🎥 Video'
-                  ) : isAud ? (
-                    '🎤 Voice message'
+                  {kind === 'image' ? (
+                    <span className="media-label-inline"><ImageIcon size={13} aria-hidden="true" /> Photo</span>
+                  ) : kind === 'video' ? (
+                    <span className="media-label-inline"><VideoIcon size={13} aria-hidden="true" /> Video</span>
+                  ) : kind === 'audio' ? (
+                    <span className="media-label-inline"><Mic size={13} aria-hidden="true" /> Voice message</span>
+                  ) : kind === 'document' ? (
+                    <span className="media-label-inline"><FileText size={13} aria-hidden="true" /> Document</span>
                   ) : (
                     <>
                       {content.slice(0, 60)}
@@ -753,6 +835,16 @@ export default function ChatWindow({ conversation, currentUser, onBack }: Props)
 
             {showAttachMenu && (
               <div className="attachment-dropdown" onClick={(e) => e.stopPropagation()}>
+                <button
+                  type="button"
+                  className="attachment-item"
+                  onClick={() => {
+                    setShowAttachMenu(false)
+                    setShowCameraModal(true)
+                  }}
+                >
+                  <Camera size={16} aria-hidden="true" /> Camera
+                </button>
                 <button
                   type="button"
                   className="attachment-item"
@@ -836,6 +928,14 @@ export default function ChatWindow({ conversation, currentUser, onBack }: Props)
           onForwarded={() => {
             setForwardMessage(null)
           }}
+        />
+      )}
+
+      {/* Camera Modal */}
+      {showCameraModal && (
+        <CameraModal
+          onCapture={uploadAndSendFile}
+          onClose={() => setShowCameraModal(false)}
         />
       )}
 

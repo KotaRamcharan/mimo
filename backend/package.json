@@ -1,7 +1,7 @@
 {
-  "name": "mimo-backend",
+  "name": "mino-backend",
   "version": "1.0.0",
-  "description": "Mimo Express Backend with Supabase Admin",
+  "description": "Mino Express Backend with Supabase Admin",
   "main": "dist/server.js",
   "type": "module",
   "scripts": {

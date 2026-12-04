@@ -1,8 +1,9 @@
 import { useState, useEffect } from 'react'
-import { X } from 'lucide-react'
+import { X, Image as ImageIcon, Video, Mic, FileText } from 'lucide-react'
 import { api } from '../services/api'
 import { Conversation, Message, User } from '../types'
 import { sendSocketMessage } from '../services/socket'
+import { getMessageKind, getMediaLabel } from '../utils/media'
 
 interface Props {
   currentUser: User
@@ -65,7 +66,48 @@ export default function ForwardModal({ currentUser, messageToForward, onClose, o
 
         <div className="forward-preview">
           <span className="forward-preview-label">Preview:</span>
-          <div className="forward-preview-text">{messageToForward.content}</div>
+          {(() => {
+            const kind = getMessageKind(messageToForward)
+            if (kind === 'image') {
+              return (
+                <div className="forward-preview-media">
+                  <img
+                    src={messageToForward.content}
+                    alt="Image preview"
+                    className="forward-preview-thumb"
+                    loading="lazy"
+                    decoding="async"
+                    onError={(e) => { (e.target as HTMLElement).style.display = 'none' }}
+                  />
+                  <span className="media-label-inline">
+                    <ImageIcon size={14} aria-hidden="true" /> Photo
+                  </span>
+                </div>
+              )
+            }
+            if (kind === 'video') {
+              return (
+                <div className="forward-preview-text media-label-inline">
+                  <Video size={14} aria-hidden="true" /> {getMediaLabel(kind)}
+                </div>
+              )
+            }
+            if (kind === 'audio') {
+              return (
+                <div className="forward-preview-text media-label-inline">
+                  <Mic size={14} aria-hidden="true" /> {getMediaLabel(kind)}
+                </div>
+              )
+            }
+            if (kind === 'document') {
+              return (
+                <div className="forward-preview-text media-label-inline">
+                  <FileText size={14} aria-hidden="true" /> {getMediaLabel(kind)}
+                </div>
+              )
+            }
+            return <div className="forward-preview-text">{messageToForward.content}</div>
+          })()}
         </div>
 
         <div className="modal-body forward-list">

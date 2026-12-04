@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useState, useEffect } from 'react'
 import { ArrowRight, CheckCheck, MessageCircle, Sparkles, Eye, EyeOff } from 'lucide-react'
 import { api } from '../services/api'
 import { User } from '../types'
@@ -16,6 +16,12 @@ export default function LoginPage({ onLogin }: Props) {
   const [error, setError] = useState('')
   const [success, setSuccess] = useState('')
   const [showPassword, setShowPassword] = useState(false)
+
+  useEffect(() => {
+    document.title = mode === 'login'
+      ? 'Mino — Sign In | Fast, Secure Real-Time Messaging'
+      : 'Mino — Create Account | Fast, Secure Real-Time Messaging'
+  }, [mode])
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault()
@@ -47,7 +53,7 @@ export default function LoginPage({ onLogin }: Props) {
   return (
     <div className="login-page">
       <section className="welcome-panel">
-        <div className="mimo-wordmark"><MessageCircle size={32} aria-hidden="true" />mimo<span>.</span></div>
+        <div className="mino-wordmark"><MessageCircle size={32} aria-hidden="true" />mino</div>
         <div className="welcome-story">
           <span className="welcome-eyebrow">A LITTLE CLOSER, WHEREVER YOU ARE</span>
           <h1>Less distance.<br />More <em>connection.</em></h1>
@@ -158,7 +164,7 @@ export default function LoginPage({ onLogin }: Props) {
           Your space to connect.
         </div>
       </div>
-      <footer className="auth-footer">© {new Date().getFullYear()} Mimo. A place for your people.</footer>
+      <footer className="auth-footer">© {new Date().getFullYear()} Mino. A place for your people.</footer>
       </section>
     </div>
   )

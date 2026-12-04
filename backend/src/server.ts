@@ -49,7 +49,7 @@ app.use(express.urlencoded({ limit: '50mb', extended: true }))
 
 // ── Health ───────────────────────────────────────────────────
 app.get('/api/health', (_req, res) => {
-  res.json({ status: 'ok', service: 'mimo-backend', timestamp: new Date().toISOString() })
+  res.json({ status: 'ok', service: 'mino-backend', timestamp: new Date().toISOString() })
 })
 
 // ── REST Routes ──────────────────────────────────────────────
@@ -61,6 +61,6 @@ app.use('/api/upload', mediaRouter)
 
 // ── Start ────────────────────────────────────────────────────
 httpServer.listen(PORT, () => {
-  console.log(`🚀 Mimo Backend running on http://localhost:${PORT}`)
+  console.log(`🚀 Mino Backend running on http://localhost:${PORT}`)
   console.log(`🔌 Socket.IO ready`)
 })

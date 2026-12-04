@@ -1,10 +1,10 @@
 export type ThemePreference = 'light' | 'dark' | 'system'
 
-export const THEME_STORAGE_KEY = 'mimo_theme'
+export const THEME_STORAGE_KEY = 'mino_theme'
 
 export function getStoredTheme(): ThemePreference {
   try {
-    const raw = localStorage.getItem(THEME_STORAGE_KEY)
+    const raw = localStorage.getItem(THEME_STORAGE_KEY) || localStorage.getItem('mimo_theme')
     if (raw === 'light' || raw === 'dark' || raw === 'system') {
       return raw
     }
@@ -42,7 +42,7 @@ export function applyTheme(pref: ThemePreference, persistLocal = true): 'light' 
   }
 
   if (typeof window !== 'undefined') {
-    window.dispatchEvent(new CustomEvent('mimo-theme-change', { detail: { theme: pref, resolved } }))
+    window.dispatchEvent(new CustomEvent('mino-theme-change', { detail: { theme: pref, resolved } }))
   }
 
   return resolved

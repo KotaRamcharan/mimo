@@ -13,7 +13,7 @@ interface Props {
 
 export default function ProfileModal({ currentUser, onClose, onUserUpdated, onLogout }: Props) {
   const [name, setName] = useState(currentUser.name || '')
-  const [about, setAbout] = useState(currentUser.about || 'Hey there! I am using Mimo.')
+  const [about, setAbout] = useState(currentUser.about || 'Hey there! I am using Mino.')
   const [imageUrl, setImageUrl] = useState(currentUser.image || '')
   const [theme, setTheme] = useState<ThemePreference>(getStoredTheme)
   const [readReceipts, setReadReceipts] = useState(true)
@@ -145,7 +145,7 @@ export default function ProfileModal({ currentUser, onClose, onUserUpdated, onLo
               type="text"
               value={about}
               onChange={(e) => setAbout(e.target.value)}
-              placeholder="Hey there! I am using Mimo."
+              placeholder="Hey there! I am using Mino."
             />
           </div>
 

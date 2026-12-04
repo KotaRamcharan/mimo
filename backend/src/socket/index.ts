@@ -20,9 +20,10 @@ export function setupSocketHandlers(io: SocketServer) {
       return
     }
 
-    // ── Presence: mark online ────────────────────────────────
+    // ── Presence: mark online & join personal notification room ─
     if (!onlineUsers.has(userId)) onlineUsers.set(userId, new Set())
     onlineUsers.get(userId)!.add(socket.id)
+    socket.join(`user:${userId}`)
 
     supabaseAdmin.from('users').update({ is_online: true, last_seen: new Date().toISOString() }).eq('id', userId)
     socket.broadcast.emit('presence:update', { userId, isOnline: true })
@@ -87,7 +88,8 @@ export function setupSocketHandlers(io: SocketServer) {
           return
         }
 
-        const { data: message, error } = await supabaseAdmin
+        // Run insert, participants lookup, and reply lookup in parallel for low latency
+        const insertPromise = supabaseAdmin
           .from('messages')
           .insert({
             client_id: payload.clientId,
@@ -101,72 +103,70 @@ export function setupSocketHandlers(io: SocketServer) {
           .select()
           .maybeSingle()
 
-        if (error) throw error
-
-        // Fetch reply context if needed
-        let reply = null
-        if (message.reply_to_id) {
-          const { data: replyMsg } = await supabaseAdmin
-            .from('messages')
-            .select('id, content, sender_name, message_type')
-            .eq('id', message.reply_to_id)
-            .maybeSingle()
-          reply = replyMsg
-        }
-
-        const fullMessage = { ...message, reply_to: reply, reactions: [] }
-
-        // Get participants (to create message_status rows)
-        const { data: participants } = await supabaseAdmin
+        const participantsPromise = supabaseAdmin
           .from('conversation_participants')
           .select('user_id')
           .eq('conversation_id', payload.conversationId)
           .neq('user_id', payload.senderId)
 
-        const statusRows = (participants || []).map((p: any) => ({
-          message_id: message.id,
-          user_id: p.user_id,
-          status: 'sent',
-        }))
+        const replyPromise = payload.replyToId
+          ? supabaseAdmin
+              .from('messages')
+              .select('id, content, sender_name, message_type')
+              .eq('id', payload.replyToId)
+              .maybeSingle()
+          : Promise.resolve({ data: null })
 
-        if (statusRows.length > 0) {
-          await supabaseAdmin.from('message_status').insert(statusRows)
-        }
+        const [insertRes, participantsRes, replyRes] = await Promise.all([
+          insertPromise,
+          participantsPromise,
+          replyPromise,
+        ])
 
-        // Update unread count for recipients (optional RPC, skip if not set up)
-        try {
-          if (participants && participants.length > 0) {
-            await supabaseAdmin
-              .from('conversation_participants')
-              .update({ unread_count: supabaseAdmin.rpc('coalesce', {}) as any })
-              .eq('conversation_id', payload.conversationId)
-              .neq('user_id', payload.senderId)
-          }
-        } catch (_) { /* rpc not critical */ }
+        if (insertRes.error) throw insertRes.error
+        const message = insertRes.data
+        const participants = participantsRes.data || []
+        const reply = replyRes.data || null
 
-        // Broadcast to everyone in the room (including sender for multi-tab)
-        io.to(`conv:${payload.conversationId}`).emit('message:new', fullMessage)
+        const fullMessage = { ...message, reply_to: reply, reactions: [] }
 
-        // ACK to sender: 'sent'
-        ack?.({ success: true, message: fullMessage, status: 'sent' })
+        // Determine immediate delivery state upfront and emit right away
+        const recipientRooms = participants.map((p: any) => `user:${p.user_id}`)
+        const hasOnlineRecipient = participants.some((p: any) => onlineUsers.has(p.user_id))
+        const initialStatus = hasOnlineRecipient ? 'delivered' : 'sent'
 
-        // Check if recipients are online → deliver immediately
-        for (const p of (participants || [])) {
-          if (onlineUsers.has(p.user_id)) {
-            await supabaseAdmin
-              .from('message_status')
-              .upsert({
-                message_id: message.id,
-                user_id: p.user_id,
+        io.to([`conv:${payload.conversationId}`, `user:${payload.senderId}`, ...recipientRooms]).emit(
+          'message:new',
+          fullMessage
+        )
+
+        ack?.({ success: true, message: fullMessage, status: initialStatus })
+
+        // Persist message_status rows in a single batch write
+        if (participants.length > 0) {
+          const nowIso = new Date().toISOString()
+          const statusRows = participants.map((p: any) => {
+            const delivered = onlineUsers.has(p.user_id)
+            return {
+              message_id: message.id,
+              user_id: p.user_id,
+              status: delivered ? 'delivered' : 'sent',
+              ...(delivered ? { delivered_at: nowIso } : {}),
+            }
+          })
+
+          await supabaseAdmin
+            .from('message_status')
+            .upsert(statusRows, { onConflict: 'message_id,user_id' })
+
+          for (const p of participants) {
+            if (onlineUsers.has(p.user_id)) {
+              io.to(`conv:${payload.conversationId}`).emit('message:status', {
+                messageId: message.id,
                 status: 'delivered',
-                delivered_at: new Date().toISOString(),
-              }, { onConflict: 'message_id,user_id' })
-
-            io.to(`conv:${payload.conversationId}`).emit('message:status', {
-              messageId: message.id,
-              status: 'delivered',
-              userId: p.user_id,
-            })
+                userId: p.user_id,
+              })
+            }
           }
         }
       } catch (err: any) {
@@ -390,6 +390,69 @@ export function setupSocketHandlers(io: SocketServer) {
       } catch (err: any) {
         ack?.({ success: false, error: err.message })
       }
+    })
+
+    // ── Calling signaling (1:1 & group calls) ────────────────
+    socket.on('call:invite', (payload: {
+      conversationId: string
+      roomId: string
+      callType: 'voice' | 'video'
+      callerName: string
+      callerImage?: string | null
+      calleeIds: string[]
+      conversationName?: string
+    }) => {
+      if (!payload?.calleeIds?.length) return
+      for (const calleeId of payload.calleeIds) {
+        if (calleeId === userId) continue
+        io.to(`user:${calleeId}`).emit('call:incoming', {
+          conversationId: payload.conversationId,
+          roomId: payload.roomId,
+          callType: payload.callType,
+          callerId: userId,
+          callerName: payload.callerName || userName,
+          callerImage: payload.callerImage || null,
+          conversationName: payload.conversationName || payload.callerName || userName,
+        })
+      }
+    })
+
+    socket.on('call:accept', ({ callerId, roomId, callType }: {
+      callerId: string
+      roomId: string
+      callType: 'voice' | 'video'
+    }) => {
+      if (!callerId) return
+      io.to(`user:${callerId}`).emit('call:accepted', {
+        calleeId: userId,
+        calleeName: userName,
+        roomId,
+        callType,
+      })
+    })
+
+    socket.on('call:reject', ({ callerId, roomId }: { callerId: string; roomId: string }) => {
+      if (!callerId) return
+      io.to(`user:${callerId}`).emit('call:rejected', {
+        calleeId: userId,
+        calleeName: userName,
+        roomId,
+      })
+    })
+
+    socket.on('call:cancel', ({ calleeIds, roomId }: { calleeIds: string[]; roomId: string }) => {
+      if (!calleeIds?.length) return
+      for (const calleeId of calleeIds) {
+        io.to(`user:${calleeId}`).emit('call:canceled', {
+          callerId: userId,
+          roomId,
+        })
+      }
+    })
+
+    socket.on('call:end', ({ conversationId, roomId }: { conversationId: string; roomId: string }) => {
+      if (!conversationId) return
+      socket.to(`conv:${conversationId}`).emit('call:ended', { userId, roomId })
     })
 
     // ── Disconnect ───────────────────────────────────────────

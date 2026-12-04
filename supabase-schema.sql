@@ -1,5 +1,5 @@
 -- ==============================================================
--- MIMO: FULL EXTENDED SCHEMA
+-- MINO: FULL EXTENDED SCHEMA
 -- Idempotent — safe to run multiple times
 -- Run this in Supabase SQL Editor (replaces the old schema file)
 -- ==============================================================
@@ -19,14 +19,14 @@ CREATE TABLE IF NOT EXISTS public.users (
   name            TEXT,
   email           TEXT NOT NULL UNIQUE,
   image           TEXT,
-  about           TEXT DEFAULT 'Hey there! I am using Mimo.',
+  about           TEXT DEFAULT 'Hey there! I am using Mino.',
   is_online       BOOLEAN DEFAULT FALSE,
   last_seen       TIMESTAMP WITH TIME ZONE DEFAULT NOW(),
   created_at      TIMESTAMP WITH TIME ZONE DEFAULT NOW()
 );
 
 -- New columns (safe ADD IF NOT EXISTS pattern)
-ALTER TABLE public.users ADD COLUMN IF NOT EXISTS about TEXT DEFAULT 'Hey there! I am using Mimo.';
+ALTER TABLE public.users ADD COLUMN IF NOT EXISTS about TEXT DEFAULT 'Hey there! I am using Mino.';
 ALTER TABLE public.users ADD COLUMN IF NOT EXISTS last_seen TIMESTAMP WITH TIME ZONE DEFAULT NOW();
 
 -- ── 2. User Settings (privacy + UI preferences) ───────────────

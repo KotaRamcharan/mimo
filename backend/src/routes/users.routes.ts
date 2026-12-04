@@ -96,7 +96,7 @@ usersRouter.put('/profile', async (req: Request, res: Response) => {
           id,
           email: userEmail,
           name: fallbackName,
-          about: about || 'Hey there! I am using Mimo.',
+          about: about || 'Hey there! I am using Mino.',
           image: image || `https://api.dicebear.com/7.x/avataaars/svg?seed=${userEmail || id}`,
           is_online: true,
           ...updateData,

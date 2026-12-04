@@ -2,43 +2,50 @@
 <html lang="en">
   <head>
     <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
-    <title>Mimo — Fast, Secure Real-Time Messaging & Calling</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+    <title>Mino — Fast, Secure Real-Time Messaging & Calling</title>
 
     <!-- Primary SEO Meta Tags -->
-    <meta name="title" content="Mimo — Fast, Secure Real-Time Messaging & Calling" />
-    <meta name="description" content="Mimo is a high-performance real-time messaging platform featuring end-to-end encrypted 1:1 chats, HD voice and video calls, voice notes, media sharing, and instant presence synchronization." />
-    <meta name="keywords" content="Mimo, messaging app, real-time chat, voice calls, video calls, end-to-end encryption, web chat, voice notes, instant messenger, secure communications" />
-    <meta name="author" content="Mimo" />
+    <meta name="title" content="Mino — Fast, Secure Real-Time Messaging & Calling" />
+    <meta name="description" content="Mino is a fast, responsive real-time messaging app featuring instant 1:1 chats, read receipts, HD voice and video calls, voice notes, dark mode, and secure media sharing." />
+    <meta name="keywords" content="Mino, mino chat, messaging app, real-time chat, instant messenger, voice calls, video calls, voice notes, dark mode chat, secure messaging" />
+    <meta name="author" content="Mino" />
     <meta name="robots" content="index, follow" />
-    <meta name="application-name" content="Mimo" />
+    <meta name="googlebot" content="index, follow, max-image-preview:large, max-snippet:-1" />
+    <meta name="format-detection" content="telephone=no" />
+    <meta name="application-name" content="Mino" />
     <meta name="theme-color" content="#00a884" />
     <meta name="mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
-    <meta name="apple-mobile-web-app-title" content="Mimo" />
+    <meta name="apple-mobile-web-app-title" content="Mino" />
 
     <!-- Open Graph / Facebook -->
     <meta property="og:type" content="website" />
-    <meta property="og:site_name" content="Mimo" />
-    <meta property="og:title" content="Mimo — Fast, Secure Real-Time Messaging & Calling" />
-    <meta property="og:description" content="Connect instantly with anyone. Real-time messaging, crystal-clear voice and video calls, voice notes, and secure media sharing." />
+    <meta property="og:locale" content="en_US" />
+    <meta property="og:site_name" content="Mino" />
+    <meta property="og:title" content="Mino — Fast, Secure Real-Time Messaging & Calling" />
+    <meta property="og:description" content="Connect instantly with anyone on Mino. Real-time messaging, live read receipts, voice and video calls, voice notes, and media sharing." />
     <meta property="og:image" content="/desktop-hero.png" />
-    <meta property="og:image:alt" content="Mimo Real-Time Messaging Platform" />
+    <meta property="og:image:type" content="image/png" />
+    <meta property="og:image:alt" content="Mino Real-Time Messaging Platform" />
 
     <!-- Twitter -->
     <meta name="twitter:card" content="summary_large_image" />
-    <meta name="twitter:title" content="Mimo — Fast, Secure Real-Time Messaging & Calling" />
-    <meta name="twitter:description" content="Connect instantly with anyone. Real-time messaging, crystal-clear voice and video calls, voice notes, and secure media sharing." />
+    <meta name="twitter:title" content="Mino — Fast, Secure Real-Time Messaging & Calling" />
+    <meta name="twitter:description" content="Connect instantly with anyone on Mino. Real-time messaging, live read receipts, voice and video calls, voice notes, and media sharing." />
     <meta name="twitter:image" content="/desktop-hero.png" />
+    <meta name="twitter:image:alt" content="Mino Real-Time Messaging Platform" />
 
-    <!-- Favicon & Icons -->
-    <link rel="icon" type="image/svg+xml" href="/favicon.ico" />
+    <!-- Favicon, Manifest & Canonical -->
+    <link rel="icon" type="image/x-icon" href="/favicon.ico" />
     <link rel="apple-touch-icon" href="/favicon.ico" />
+    <link rel="manifest" href="/manifest.json" />
+    <link rel="canonical" href="/" />
     <script>
       (function () {
         try {
-          var pref = localStorage.getItem('mimo_theme');
+          var pref = localStorage.getItem('mino_theme') || localStorage.getItem('mimo_theme');
           var resolved =
             pref === 'dark' ||
             (pref === 'system' && window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches)
@@ -55,7 +62,7 @@
       {
         "@context": "https://schema.org",
         "@type": "WebApplication",
-        "name": "Mimo",
+        "name": "Mino",
         "applicationCategory": "CommunicationApplication",
         "operatingSystem": "All",
         "description": "Lightning-fast, secure real-time messaging web platform featuring encrypted chats, HD voice and video calling, voice notes, and media sharing.",
@@ -75,6 +82,7 @@
     </script>
   </head>
   <body>
+    <noscript>Mino requires JavaScript to run real-time messaging, voice notes, media sharing, and calls.</noscript>
     <div id="root"></div>
     <script type="module" src="/src/main.tsx"></script>
   </body>

@@ -11,6 +11,10 @@ export function getSocket(): Socket {
     socket = io(SOCKET_URL, {
       transports: ['websocket', 'polling'],
       autoConnect: false,
+      reconnection: true,
+      reconnectionDelay: 400,
+      reconnectionDelayMax: 2500,
+      timeout: 10000,
     })
   }
   return socket
@@ -101,4 +105,32 @@ export function sendSocketMessage(
   cb: (res: { success: boolean; message?: Message; status?: string; error?: string }) => void
 ) {
   getSocket().emit('message:send', payload, cb)
+}
+
+export function emitCallInvite(payload: {
+  conversationId: string
+  roomId: string
+  callType: 'voice' | 'video'
+  callerName: string
+  callerImage?: string | null
+  calleeIds: string[]
+  conversationName?: string
+}) {
+  getSocket().emit('call:invite', payload)
+}
+
+export function emitCallAccept(callerId: string, roomId: string, callType: 'voice' | 'video') {
+  getSocket().emit('call:accept', { callerId, roomId, callType })
+}
+
+export function emitCallReject(callerId: string, roomId: string) {
+  getSocket().emit('call:reject', { callerId, roomId })
+}
+
+export function emitCallCancel(calleeIds: string[], roomId: string) {
+  getSocket().emit('call:cancel', { calleeIds, roomId })
+}
+
+export function emitCallEnd(conversationId: string, roomId: string) {
+  getSocket().emit('call:end', { conversationId, roomId })
 }

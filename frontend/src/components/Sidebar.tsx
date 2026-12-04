@@ -1,7 +1,9 @@
-import { useEffect, useState } from 'react'
-import { LogOut, MessageCircle, Plus, Search, Settings, X } from 'lucide-react'
+import { useEffect, useState, useMemo } from 'react'
+import { LogOut, MessageCircle, Plus, Search, Settings, X, Image as ImageIcon, Video, Mic, FileText, Ban } from 'lucide-react'
 import { api } from '../services/api'
-import { Conversation, User } from '../types'
+import { Conversation, User, Message, PresencePayload } from '../types'
+import { getSocket } from '../services/socket'
+import { getMessageKind, getMediaLabel } from '../utils/media'
 import NewChatModal from './NewChatModal'
 import ProfileModal from './ProfileModal'
 
@@ -27,13 +29,44 @@ function formatTime(isoString?: string): string {
   return date.toLocaleDateString([], { month: 'short', day: 'numeric' })
 }
 
-function formatLastMessage(msg?: any): string {
+function renderLastMessage(msg?: any) {
   if (!msg) return 'No messages yet'
-  if (msg.is_deleted && msg.deleted_for_everyone) return '🚫 This message was deleted'
-  if (msg.message_type === 'image' || /\.(jpeg|jpg|gif|png|webp|svg)($|\?)/i.test(msg.content || '')) return '📷 Photo'
-  if (msg.message_type === 'video' || /\.(mp4|webm|mov)($|\?)/i.test(msg.content || '')) return '🎥 Video'
-  if (msg.message_type === 'voice' || msg.message_type === 'audio') return '🎤 Voice message'
-  if (msg.message_type === 'document') return '📄 Document'
+  if (msg.is_deleted && msg.deleted_for_everyone) {
+    return (
+      <span className="media-label-inline">
+        <Ban size={13} aria-hidden="true" /> This message was deleted
+      </span>
+    )
+  }
+  const kind = getMessageKind(msg)
+  if (kind === 'image') {
+    return (
+      <span className="media-label-inline">
+        <ImageIcon size={13} aria-hidden="true" /> {getMediaLabel(kind)}
+      </span>
+    )
+  }
+  if (kind === 'video') {
+    return (
+      <span className="media-label-inline">
+        <Video size={13} aria-hidden="true" /> {getMediaLabel(kind)}
+      </span>
+    )
+  }
+  if (kind === 'audio') {
+    return (
+      <span className="media-label-inline">
+        <Mic size={13} aria-hidden="true" /> {getMediaLabel(kind)}
+      </span>
+    )
+  }
+  if (kind === 'document') {
+    return (
+      <span className="media-label-inline">
+        <FileText size={13} aria-hidden="true" /> {getMediaLabel(kind)}
+      </span>
+    )
+  }
   return msg.content || 'No messages yet'
 }
 
@@ -46,7 +79,7 @@ export default function Sidebar({
 }: Props) {
   const [conversations, setConversations] = useState<Conversation[]>(() => {
     try {
-      const saved = sessionStorage.getItem(`mimo_convs_${currentUser.id}`)
+      const saved = sessionStorage.getItem(`mino_convs_${currentUser.id}`)
       return saved ? JSON.parse(saved) : []
     } catch {
       return []
@@ -68,7 +101,7 @@ export default function Sidebar({
         if (Array.isArray(data)) {
           setConversations(data)
           try {
-            sessionStorage.setItem(`mimo_convs_${currentUser.id}`, JSON.stringify(data))
+            sessionStorage.setItem(`mino_convs_${currentUser.id}`, JSON.stringify(data))
           } catch {}
         }
       })
@@ -86,7 +119,53 @@ export default function Sidebar({
         loadConversations(true)
       }
     }, 15000)
-    return () => clearInterval(interval)
+
+    const socket = getSocket()
+    const handleNewMsg = (msg: Message) => {
+      setConversations((prev) => {
+        const idx = prev.findIndex((c) => c.id === msg.conversation_id)
+        if (idx === -1) {
+          loadConversations(true)
+          return prev
+        }
+        const target = prev[idx]
+        const updatedConv: Conversation = {
+          ...target,
+          last_message: {
+            id: msg.id,
+            content: msg.content,
+            sender_id: msg.sender_id,
+            sender_name: msg.sender_name,
+            message_type: msg.message_type,
+            created_at: msg.created_at,
+          } as any,
+        }
+        const next = [updatedConv, ...prev.slice(0, idx), ...prev.slice(idx + 1)]
+        try {
+          sessionStorage.setItem(`mino_convs_${currentUser.id}`, JSON.stringify(next))
+        } catch {}
+        return next
+      })
+    }
+
+    const handlePresence = ({ userId, isOnline }: PresencePayload) => {
+      setConversations((prev) =>
+        prev.map((c) =>
+          !c.is_group && c.participants?.includes(userId)
+            ? { ...c, is_online: isOnline }
+            : c
+        )
+      )
+    }
+
+    socket.on('message:new', handleNewMsg)
+    socket.on('presence:update', handlePresence)
+
+    return () => {
+      clearInterval(interval)
+      socket.off('message:new', handleNewMsg)
+      socket.off('presence:update', handlePresence)
+    }
   }, [currentUser.id])
 
   function handleConversationCreated(conv: Conversation) {
@@ -94,7 +173,7 @@ export default function Sidebar({
       const exists = prev.find((c) => c.id === conv.id)
       const updated = exists ? prev : [conv, ...prev]
       try {
-        sessionStorage.setItem(`mimo_convs_${currentUser.id}`, JSON.stringify(updated))
+        sessionStorage.setItem(`mino_convs_${currentUser.id}`, JSON.stringify(updated))
       } catch {}
       return updated
     })
@@ -102,8 +181,12 @@ export default function Sidebar({
     loadConversations(true)
   }
 
-  const filtered = conversations.filter((c) =>
-    (c.name || '').toLowerCase().includes(search.toLowerCase())
+  const filtered = useMemo(
+    () =>
+      conversations.filter((c) =>
+        (c.name || '').toLowerCase().includes(search.toLowerCase())
+      ),
+    [conversations, search]
   )
 
   return (
@@ -114,7 +197,7 @@ export default function Sidebar({
         {/* Brand only on left */}
         <div className="sidebar-brand-badge">
           <span className="sidebar-brand-icon"><MessageCircle size={18} aria-hidden="true" /></span>
-          <span>mimo.</span>
+          <span>mino</span>
         </div>
 
         {/* Actions: Search + New Chat + Avatar menu */}
@@ -236,6 +319,8 @@ export default function Sidebar({
                 className="conv-avatar"
                 src={getAvatarUrl(conv.name, conv.image)}
                 alt={conv.name}
+                loading="lazy"
+                decoding="async"
                 onError={(e) => {
                   (e.target as HTMLImageElement).src = `https://api.dicebear.com/7.x/initials/svg?seed=${conv.name}`
                 }}
@@ -250,7 +335,7 @@ export default function Sidebar({
               </div>
               <div className="conv-footer-row">
                 <div className="conv-last-message">
-                  {formatLastMessage(conv.last_message)}
+                  {renderLastMessage(conv.last_message)}
                 </div>
                 {(conv as any).unread_count > 0 && (
                   <span className="conv-unread-badge">{(conv as any).unread_count}</span>

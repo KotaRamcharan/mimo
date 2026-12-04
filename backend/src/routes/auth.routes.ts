@@ -33,7 +33,7 @@ authRouter.post('/login', async (req: Request, res: Response) => {
         id: data.user.id,
         email,
         name: fallbackName,
-        about: 'Hey there! I am using Mimo.',
+        about: 'Hey there! I am using Mino.',
         image: `https://api.dicebear.com/7.x/avataaars/svg?seed=${email}`,
         is_online: true,
       }

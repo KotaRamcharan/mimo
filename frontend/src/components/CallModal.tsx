@@ -1,22 +1,44 @@
 import { useState, useEffect, useRef } from 'react'
-import { PhoneOff, Mic, MicOff, Video, VideoOff } from 'lucide-react'
+import { PhoneOff, Mic, MicOff, Video, VideoOff, X } from 'lucide-react'
+import { ZegoUIKitPrebuilt } from '@zegocloud/zego-uikit-prebuilt'
 import { User, Conversation } from '../types'
+import { getSocket, emitCallInvite, emitCallCancel, emitCallEnd } from '../services/socket'
 
 interface Props {
   conversation: Conversation
   currentUser: User
   callType: 'voice' | 'video'
+  roomId?: string
+  isIncoming?: boolean
   onClose: () => void
 }
 
-export default function CallModal({ conversation, currentUser, callType, onClose }: Props) {
-  const [callStatus, setCallStatus] = useState<'ringing' | 'connected' | 'ended'>('ringing')
+export default function CallModal({
+  conversation,
+  currentUser,
+  callType,
+  roomId,
+  isIncoming = false,
+  onClose,
+}: Props) {
+  const activeRoomId = (roomId || `mino-${conversation.id}`).replace(/[^a-zA-Z0-9_-]/g, '')
+  const zegoAppId = Number(import.meta.env.VITE_ZEGOCLOUD_APP_ID || 0)
+  const zegoServerSecret = (import.meta.env.VITE_ZEGOCLOUD_SERVER_SECRET || '').trim()
+  const hasZegoConfig = zegoAppId > 0 && zegoServerSecret.length > 0
+
+  const [callStatus, setCallStatus] = useState<'ringing' | 'connected' | 'declined' | 'ended'>(
+    isIncoming ? 'connected' : 'ringing'
+  )
   const [callDuration, setCallDuration] = useState(0)
   const [isMuted, setIsMuted] = useState(false)
   const [isVideoOff, setIsVideoOff] = useState(false)
+
+  const zegoContainerRef = useRef<HTMLDivElement | null>(null)
+  const zegoInstanceRef = useRef<ZegoUIKitPrebuilt | null>(null)
   const localVideoRef = useRef<HTMLVideoElement | null>(null)
   const streamRef = useRef<MediaStream | null>(null)
-  const timerRef = useRef<any>(null)
+  const timerRef = useRef<ReturnType<typeof setInterval> | null>(null)
+  const closedRef = useRef(false)
 
   function formatDuration(sec: number): string {
     const mins = Math.floor(sec / 60)
@@ -24,48 +46,169 @@ export default function CallModal({ conversation, currentUser, callType, onClose
     return `${mins}:${secs < 10 ? '0' : ''}${secs}`
   }
 
-  useEffect(() => {
-    let localStream: MediaStream | null = null
-
-    async function initMedia() {
+  function cleanupResources() {
+    if (timerRef.current) {
+      clearInterval(timerRef.current)
+      timerRef.current = null
+    }
+    if (streamRef.current) {
+      streamRef.current.getTracks().forEach((t) => t.stop())
+      streamRef.current = null
+    }
+    if (zegoInstanceRef.current) {
       try {
-        localStream = await navigator.mediaDevices.getUserMedia({
+        zegoInstanceRef.current.destroy()
+      } catch { }
+      zegoInstanceRef.current = null
+    }
+  }
+
+  function handleHangup() {
+    if (closedRef.current) return
+    closedRef.current = true
+    setCallStatus('ended')
+
+    if (!isIncoming && callStatus === 'ringing') {
+      const calleeIds = conversation.participants.filter((id) => id !== currentUser.id)
+      emitCallCancel(calleeIds, activeRoomId)
+    } else {
+      emitCallEnd(conversation.id, activeRoomId)
+    }
+
+    cleanupResources()
+    setTimeout(onClose, 250)
+  }
+
+  // Signaling: invite peers if outgoing, and listen for accept/reject/end
+  useEffect(() => {
+    const socket = getSocket()
+    const calleeIds = conversation.participants.filter((id) => id !== currentUser.id)
+
+    if (!isIncoming && calleeIds.length > 0) {
+      emitCallInvite({
+        conversationId: conversation.id,
+        roomId: activeRoomId,
+        callType,
+        callerName: currentUser.name,
+        callerImage: currentUser.image,
+        calleeIds,
+        conversationName: conversation.name,
+      })
+    }
+
+    const onAccepted = ({ roomId: rId }: { roomId: string }) => {
+      if (rId !== activeRoomId) return
+      setCallStatus('connected')
+      if (!timerRef.current) {
+        timerRef.current = setInterval(() => setCallDuration((p) => p + 1), 1000)
+      }
+    }
+
+    const onRejected = ({ roomId: rId }: { roomId: string }) => {
+      if (rId !== activeRoomId) return
+      setCallStatus('declined')
+      cleanupResources()
+      setTimeout(() => {
+        if (!closedRef.current) {
+          closedRef.current = true
+          onClose()
+        }
+      }, 1400)
+    }
+
+    const onEnded = ({ roomId: rId }: { roomId: string }) => {
+      if (rId !== activeRoomId) return
+      handleHangup()
+    }
+
+    socket.on('call:accepted', onAccepted)
+    socket.on('call:rejected', onRejected)
+    socket.on('call:ended', onEnded)
+
+    return () => {
+      socket.off('call:accepted', onAccepted)
+      socket.off('call:rejected', onRejected)
+      socket.off('call:ended', onEnded)
+    }
+  }, [activeRoomId, callType, conversation.id, currentUser.id, isIncoming])
+
+  // Initialize ZegoCloud UIKit if keys exist, otherwise local preview fallback
+  useEffect(() => {
+    if (hasZegoConfig && zegoContainerRef.current) {
+      try {
+        const kitToken = ZegoUIKitPrebuilt.generateKitTokenForTest(
+          zegoAppId,
+          zegoServerSecret,
+          activeRoomId,
+          currentUser.id,
+          currentUser.name || 'User'
+        )
+        const zp = ZegoUIKitPrebuilt.create(kitToken)
+        zegoInstanceRef.current = zp
+
+        zp.joinRoom({
+          container: zegoContainerRef.current,
+          scenario: {
+            mode: conversation.is_group
+              ? ZegoUIKitPrebuilt.GroupCall
+              : ZegoUIKitPrebuilt.OneONoneCall,
+          },
+          showPreJoinView: false,
+          turnOnMicrophoneWhenJoining: true,
+          turnOnCameraWhenJoining: callType === 'video',
+          showMyCameraToggleButton: true,
+          showMyMicrophoneToggleButton: true,
+          showAudioVideoSettingsButton: true,
+          showScreenSharingButton: callType === 'video',
+          showTextChat: false,
+          showUserList: false,
+          showLeavingView: false,
+          showLeaveRoomConfirmDialog: false,
+          onJoinRoom: () => {
+            if (!isIncoming) {
+              setCallStatus('connected')
+            }
+          },
+          onLeaveRoom: () => {
+            handleHangup()
+          },
+        })
+      } catch (err) {
+        console.error('ZegoCloud initialization error:', err)
+      }
+
+      return () => {
+        cleanupResources()
+      }
+    }
+
+    // Fallback preview mode when VITE_ZEGOCLOUD_APP_ID / VITE_ZEGOCLOUD_SERVER_SECRET are not set
+    let cancelled = false
+    async function initLocalPreview() {
+      try {
+        const localStream = await navigator.mediaDevices.getUserMedia({
           audio: true,
           video: callType === 'video',
         })
+        if (cancelled) {
+          localStream.getTracks().forEach((t) => t.stop())
+          return
+        }
         streamRef.current = localStream
         if (localVideoRef.current) {
           localVideoRef.current.srcObject = localStream
         }
-
-        // Simulate connecting after 2.5s ring
-        setTimeout(() => {
-          setCallStatus('connected')
-          timerRef.current = setInterval(() => {
-            setCallDuration((prev) => prev + 1)
-          }, 1000)
-        }, 2500)
       } catch (err) {
         console.warn('Microphone/Camera access not available or denied:', err)
-        // Still connect in mock voice mode
-        setTimeout(() => {
-          setCallStatus('connected')
-          timerRef.current = setInterval(() => {
-            setCallDuration((prev) => prev + 1)
-          }, 1000)
-        }, 2000)
       }
     }
 
-    initMedia()
-
+    initLocalPreview()
     return () => {
-      if (timerRef.current) clearInterval(timerRef.current)
-      if (streamRef.current) {
-        streamRef.current.getTracks().forEach((t) => t.stop())
-      }
+      cancelled = true
+      cleanupResources()
     }
-  }, [callType])
+  }, [hasZegoConfig, activeRoomId, callType])
 
   function toggleMute() {
     if (streamRef.current) {
@@ -73,10 +216,10 @@ export default function CallModal({ conversation, currentUser, callType, onClose
       if (audioTrack) {
         audioTrack.enabled = !audioTrack.enabled
         setIsMuted(!audioTrack.enabled)
+        return
       }
-    } else {
-      setIsMuted(!isMuted)
     }
+    setIsMuted((prev) => !prev)
   }
 
   function toggleVideo() {
@@ -85,57 +228,86 @@ export default function CallModal({ conversation, currentUser, callType, onClose
       if (videoTrack) {
         videoTrack.enabled = !videoTrack.enabled
         setIsVideoOff(!videoTrack.enabled)
+        return
       }
-    } else {
-      setIsVideoOff(!isVideoOff)
     }
+    setIsVideoOff((prev) => !prev)
   }
 
-  function handleHangup() {
-    setCallStatus('ended')
-    if (timerRef.current) clearInterval(timerRef.current)
-    if (streamRef.current) {
-      streamRef.current.getTracks().forEach((t) => t.stop())
-    }
-    setTimeout(onClose, 500)
+  if (hasZegoConfig) {
+    return (
+      <div className="call-modal-overlay call-fullscreen">
+        <div className={`zego-call-shell ${callType === 'video' ? 'video-fullscreen' : ''}`}>
+          <div className="zego-call-topbar floating">
+            <span className="call-encryption-badge">
+              {callType === 'video' ? 'Video Call' : 'Voice Call'} · {conversation.name}
+            </span>
+            <button
+              type="button"
+              className="modal-close-btn"
+              onClick={handleHangup}
+              title="End call"
+              aria-label="End call"
+            >
+              <X size={16} aria-hidden="true" />
+            </button>
+          </div>
+          {callStatus === 'declined' ? (
+            <div className="call-declined-banner">Call was declined</div>
+          ) : (
+            <div ref={zegoContainerRef} className="zego-call-container" />
+          )}
+        </div>
+      </div>
+    )
   }
 
   return (
-    <div className="call-modal-overlay">
-      <div className={`call-container ${callType === 'video' ? 'video-call' : 'voice-call'}`}>
+    <div className={`call-modal-overlay ${callType === 'video' ? 'call-fullscreen' : ''}`}>
+      <div className={`call-container ${callType === 'video' ? 'video-call video-fullscreen' : 'voice-call'}`}>
         {/* Header */}
-        <div className="call-header">
-          <span className="call-encryption-badge">Secure call</span>
+        <div className={`call-header ${callType === 'video' ? 'call-header-overlay' : ''}`}>
+          <span className="call-encryption-badge">
+            {callType === 'video' ? 'Video call' : 'Voice call'}
+          </span>
           <h2 className="call-peer-name">{conversation.name}</h2>
           <span className="call-status-text">
             {callStatus === 'ringing'
-              ? 'Ringing...'
-              : callStatus === 'connected'
-              ? formatDuration(callDuration)
-              : 'Call ended'}
+              ? 'Ringing…'
+              : callStatus === 'declined'
+                ? 'Call declined'
+                : callStatus === 'connected'
+                  ? formatDuration(callDuration)
+                  : 'Call ended'}
           </span>
+          <p className="call-config-hint">
+            Add <code>VITE_ZEGOCLOUD_APP_ID</code> &amp; <code>VITE_ZEGOCLOUD_SERVER_SECRET</code> to enable live ZegoCloud calling.
+          </p>
         </div>
 
         {/* Video or Avatar Display */}
         {callType === 'video' ? (
-          <div className="call-video-grid">
-            {/* Remote simulated view */}
-            <div className="remote-video-box">
+          <div className="call-video-grid fullscreen">
+            {!isVideoOff ? (
+              <video ref={localVideoRef} autoPlay muted playsInline className="fullscreen-local-feed" />
+            ) : (
+              <div className="remote-video-box">
+                <img
+                  className="call-avatar-large"
+                  src={conversation.image || `https://api.dicebear.com/7.x/avataaars/svg?seed=${conversation.name}`}
+                  alt={conversation.name}
+                />
+                <span className="remote-peer-label">Camera is off</span>
+              </div>
+            )}
+
+            <div className="remote-peer-chip">
               <img
-                className="call-avatar-large"
+                className="remote-peer-chip-avatar"
                 src={conversation.image || `https://api.dicebear.com/7.x/avataaars/svg?seed=${conversation.name}`}
                 alt={conversation.name}
               />
-              <span className="remote-peer-label">{conversation.name}</span>
-            </div>
-
-            {/* Local video feed */}
-            <div className="local-video-box">
-              {!isVideoOff ? (
-                <video ref={localVideoRef} autoPlay muted playsInline className="local-video-feed" />
-              ) : (
-                <div className="video-off-placeholder">Camera off</div>
-              )}
+              <span>{conversation.name}</span>
             </div>
           </div>
         ) : (
@@ -153,6 +325,7 @@ export default function CallModal({ conversation, currentUser, callType, onClose
         {/* Call Controls */}
         <div className="call-controls-bar">
           <button
+            type="button"
             className={`call-action-btn ${isMuted ? 'active-red' : ''}`}
             onClick={toggleMute}
             title={isMuted ? 'Unmute' : 'Mute'}
@@ -162,6 +335,7 @@ export default function CallModal({ conversation, currentUser, callType, onClose
 
           {callType === 'video' && (
             <button
+              type="button"
               className={`call-action-btn ${isVideoOff ? 'active-red' : ''}`}
               onClick={toggleVideo}
               title={isVideoOff ? 'Turn camera on' : 'Turn camera off'}
@@ -170,7 +344,7 @@ export default function CallModal({ conversation, currentUser, callType, onClose
             </button>
           )}
 
-          <button className="call-hangup-btn" onClick={handleHangup} title="End call">
+          <button type="button" className="call-hangup-btn" onClick={handleHangup} title="End call">
             <PhoneOff size={22} aria-hidden="true" />
           </button>
         </div>

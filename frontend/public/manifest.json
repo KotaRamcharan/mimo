@@ -1,0 +1,16 @@
+{
+  "name": "Mino — Real-Time Messaging & Calling",
+  "short_name": "Mino",
+  "description": "Fast, secure real-time 1:1 messaging, voice notes, media sharing, and calling.",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#f4f6f0",
+  "theme_color": "#245c46",
+  "icons": [
+    {
+      "src": "/favicon.ico",
+      "sizes": "64x64 32x32 24x24 16x16",
+      "type": "image/x-icon"
+    }
+  ]
+}
