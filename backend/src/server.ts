@@ -8,6 +8,7 @@ import { conversationsRouter } from './routes/conversations.routes.js'
 import { messagesRouter } from './routes/messages.routes.js'
 import { usersRouter } from './routes/users.routes.js'
 import { mediaRouter } from './routes/media.routes.js'
+import { callsRouter } from './routes/calls.routes.js'
 import { setupSocketHandlers } from './socket/index.js'
 
 const app = express()
@@ -58,6 +59,7 @@ app.use('/api/conversations', conversationsRouter)
 app.use('/api/messages', messagesRouter)
 app.use('/api/users', usersRouter)
 app.use('/api/upload', mediaRouter)
+app.use('/api/calls', callsRouter)
 
 // ── Start ────────────────────────────────────────────────────
 httpServer.listen(PORT, () => {

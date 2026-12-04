@@ -27,6 +27,20 @@ export const api = {
     return data.user
   },
 
+  async clerkGoogleLogin(token: string): Promise<User> {
+    const res = await fetch(`${API_BASE}/auth/clerk-google`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${token}`,
+      },
+      body: JSON.stringify({ token }),
+    })
+    const data = await res.json()
+    if (!res.ok) throw new Error(data.error || 'Google login failed')
+    return data.user
+  },
+
   // Users
   async getUsers(excludeUserId?: string): Promise<User[]> {
     const url = excludeUserId ? `${API_BASE}/users?exclude=${excludeUserId}` : `${API_BASE}/users`
@@ -127,6 +141,20 @@ export const api = {
     })
     const data = await res.json()
     if (!res.ok) throw new Error(data.error || 'Upload failed')
+    return data
+  },
+
+  async getCallToken(
+    userId: string,
+    roomId: string
+  ): Promise<{ configured: boolean; appId?: number; token?: string }> {
+    const res = await fetch(`${API_BASE}/calls/token`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ userId, roomId }),
+    })
+    const data = await res.json()
+    if (!res.ok) throw new Error(data.error || 'Failed to get call token')
     return data
   },
 }

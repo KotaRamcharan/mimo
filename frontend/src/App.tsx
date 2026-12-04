@@ -1,4 +1,5 @@
-import { useState, useEffect } from 'react'
+import { useState, useEffect, useRef } from 'react'
+import { useAuth, useClerk, HandleSSOCallback } from '@clerk/react'
 import { User } from './types'
 import LoginPage from './pages/LoginPage'
 import ChatPage from './pages/ChatPage'
@@ -17,8 +18,70 @@ function getStoredUser(): User | null {
   }
 }
 
-export default function App() {
+interface ClerkBridgeProps {
+  currentUser: User | null
+  onSyncedLogin: (user: User) => void
+  onSyncStart: (syncing: boolean) => void
+  onSyncError: (msg: string) => void
+  signOutRef: React.MutableRefObject<(() => Promise<void>) | null>
+}
+
+function ClerkSessionBridge({
+  currentUser,
+  onSyncedLogin,
+  onSyncStart,
+  onSyncError,
+  signOutRef,
+}: ClerkBridgeProps) {
+  const { isLoaded, isSignedIn, getToken } = useAuth()
+  const clerk = useClerk()
+  const syncingRef = useRef(false)
+
+  useEffect(() => {
+    signOutRef.current = async () => {
+      if (isSignedIn) {
+        await clerk.signOut()
+      }
+    }
+  }, [isSignedIn, clerk, signOutRef])
+
+  useEffect(() => {
+    if (!isLoaded || !isSignedIn || currentUser || syncingRef.current) return
+
+    syncingRef.current = true
+    onSyncStart(true)
+    onSyncError('')
+
+    getToken()
+      .then(async (token) => {
+        if (!token) throw new Error('Missing Clerk session token')
+        const user = await api.clerkGoogleLogin(token)
+        onSyncedLogin(user)
+      })
+      .catch(async (err: any) => {
+        onSyncError(err?.message || 'Google sign-in sync failed')
+        try {
+          await clerk.signOut()
+        } catch {}
+      })
+      .finally(() => {
+        syncingRef.current = false
+        onSyncStart(false)
+      })
+  }, [isLoaded, isSignedIn, currentUser, getToken, clerk, onSyncedLogin, onSyncStart, onSyncError])
+
+  return null
+}
+
+interface AppProps {
+  clerkEnabled?: boolean
+}
+
+export default function App({ clerkEnabled = false }: AppProps) {
   const [currentUser, setCurrentUser] = useState<User | null>(getStoredUser)
+  const [googleSyncing, setGoogleSyncing] = useState(false)
+  const [googleError, setGoogleError] = useState('')
+  const clerkSignOutRef = useRef<(() => Promise<void>) | null>(null)
 
   // Sync theme on mount and react to OS changes when set to 'system'
   useEffect(() => {
@@ -53,19 +116,52 @@ export default function App() {
     return () => {}
   }, [currentUser?.id])
 
+  // Handle Clerk Google OAuth redirect callback
+  if (clerkEnabled && typeof window !== 'undefined' && window.location.pathname === '/sso-callback') {
+    return (
+      <HandleSSOCallback
+        navigateToApp={() => window.location.replace('/')}
+        navigateToSignIn={() => window.location.replace('/')}
+        navigateToSignUp={() => window.location.replace('/')}
+      />
+    )
+  }
+
   function handleLogin(user: User) {
     localStorage.setItem('currentUser', JSON.stringify(user))
     setCurrentUser(user)
   }
 
-  function handleLogout() {
+  async function handleLogout() {
     localStorage.removeItem('currentUser')
     setCurrentUser(null)
+    try {
+      await clerkSignOutRef.current?.()
+    } catch {}
   }
 
-  if (!currentUser) {
-    return <LoginPage onLogin={handleLogin} />
-  }
+  return (
+    <>
+      {clerkEnabled && (
+        <ClerkSessionBridge
+          currentUser={currentUser}
+          onSyncedLogin={handleLogin}
+          onSyncStart={setGoogleSyncing}
+          onSyncError={setGoogleError}
+          signOutRef={clerkSignOutRef}
+        />
+      )}
 
-  return <ChatPage currentUser={currentUser} onLogout={handleLogout} onUserUpdated={setCurrentUser} />
+      {!currentUser ? (
+        <LoginPage
+          onLogin={handleLogin}
+          clerkEnabled={clerkEnabled}
+          googleSyncing={googleSyncing}
+          googleError={googleError}
+        />
+      ) : (
+        <ChatPage currentUser={currentUser} onLogout={handleLogout} onUserUpdated={setCurrentUser} />
+      )}
+    </>
+  )
 }

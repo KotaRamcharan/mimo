@@ -2235,10 +2235,12 @@ body {
   align-items: center;
   justify-content: space-between;
   width: 100%;
-  max-width: 520px;
-  height: 80vh;
-  padding: 40px 24px;
+  max-width: 560px;
+  height: 100%;
+  max-height: 100dvh;
+  padding: max(24px, env(safe-area-inset-top)) clamp(16px, 4vw, 28px) max(24px, env(safe-area-inset-bottom));
   text-align: center;
+  overflow: hidden;
 }
 
 .call-header {
@@ -2246,6 +2248,23 @@ body {
   flex-direction: column;
   align-items: center;
   gap: 8px;
+  max-width: 100%;
+}
+
+.call-peer-name {
+  font-size: clamp(20px, 4.5vw, 28px);
+  font-weight: 700;
+  color: var(--text-primary);
+  margin: 0;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.call-status-text {
+  font-size: clamp(13.5px, 2.5vw, 15px);
+  color: var(--text-secondary);
 }
 
 .call-encryption-badge {
@@ -2598,6 +2617,51 @@ button:focus-visible, input:focus-visible, [role="button"]:focus-visible {
 .password-toggle { position: absolute; right: 2px; top: 2px; width: 44px; height: 44px; display: grid; place-items: center; color: #526252; border: none; background: transparent; cursor: pointer; }
 .btn-primary { display: flex; justify-content: center; align-items: center; gap: 10px; box-shadow: none; min-height: 48px; font-size: 14.5px; font-weight: 600; border-radius: 10px; margin-top: 6px; background: #245c46; color: white; border: none; cursor: pointer; transition: background 0.2s; }
 .btn-primary:hover { background: #194833; }
+.oauth-divider {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin: 18px 0 14px;
+  color: var(--text-muted);
+  font-size: 12.5px;
+  font-weight: 500;
+}
+.oauth-divider::before,
+.oauth-divider::after {
+  content: '';
+  flex: 1;
+  height: 1px;
+  background: var(--border-subtle);
+}
+.btn-google-oauth {
+  width: 100%;
+  min-height: 48px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  border-radius: 10px;
+  border: 1px solid #dce3d7;
+  background: #ffffff;
+  color: #20372c;
+  font-size: 14.5px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background 0.15s ease, border-color 0.15s ease;
+}
+.btn-google-oauth:hover:not(:disabled) {
+  background: #f4f7ef;
+  border-color: #c5d1be;
+}
+.btn-google-oauth:disabled {
+  opacity: 0.65;
+  cursor: not-allowed;
+}
+.google-oauth-icon {
+  width: 18px;
+  height: 18px;
+  flex-shrink: 0;
+}
 .login-security-badge { color: #526252; font-size: 12px; margin-top: 24px; text-align: center; }
 .auth-footer { text-align: center; font-size: 12px; color: #526252; }
 .form-error, .modal-error { background: #fff0ef; border: 1px solid #efc5c1; color: #9b2920; font-size: 13.5px; padding: 10px 14px; border-radius: 10px; margin-bottom: 12px; }
@@ -2810,19 +2874,22 @@ button:focus-visible, input:focus-visible, [role="button"]:focus-visible {
    ZEGOCLOUD CALLING, INCOMING CALL & FALLBACK PREVIEW
    ============================================================ */
 .zego-call-shell {
-  position: relative;
-  width: 100vw;
-  height: 100dvh;
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100%;
   display: flex;
   flex-direction: column;
   background: #0b1411;
+  overflow: hidden;
 }
 
 .zego-call-topbar {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 12px 18px;
+  gap: 12px;
+  padding: max(12px, env(safe-area-inset-top)) clamp(12px, 3vw, 20px) 12px;
   background: var(--bg-surface);
   border-bottom: 1px solid var(--border-subtle);
   flex-shrink: 0;
@@ -2843,11 +2910,27 @@ button:focus-visible, input:focus-visible, [role="button"]:focus-visible {
   pointer-events: auto;
 }
 
+.zego-call-badge-text {
+  max-width: calc(100% - 48px);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 .zego-call-container {
   flex: 1;
-  width: 100vw;
-  height: 100dvh;
+  width: 100%;
+  height: 100%;
+  min-width: 0;
   min-height: 0;
+  overflow: hidden;
+}
+
+.zego-call-container > * {
+  width: 100% !important;
+  height: 100% !important;
+  min-width: 0 !important;
+  min-height: 0 !important;
 }
 
 .call-modal-overlay.call-fullscreen {
@@ -2858,9 +2941,10 @@ button:focus-visible, input:focus-visible, [role="button"]:focus-visible {
 .call-container.video-fullscreen {
   position: fixed;
   inset: 0;
-  width: 100vw;
+  width: 100%;
   max-width: none;
-  height: 100dvh;
+  height: 100%;
+  max-height: none;
   padding: 0;
   margin: 0;
   background: #0b1411;
@@ -2872,9 +2956,10 @@ button:focus-visible, input:focus-visible, [role="button"]:focus-visible {
   left: 0;
   right: 0;
   z-index: 15;
-  padding: max(20px, env(safe-area-inset-top)) 20px 28px;
+  padding: max(16px, env(safe-area-inset-top)) clamp(14px, 3vw, 24px) 24px;
   background: linear-gradient(180deg, rgba(11, 20, 17, 0.82) 0%, transparent 100%);
   color: #ffffff;
+  pointer-events: none;
 }
 
 .call-header-overlay .call-peer-name,
@@ -2897,8 +2982,8 @@ button:focus-visible, input:focus-visible, [role="button"]:focus-visible {
 .call-video-grid.fullscreen {
   position: absolute;
   inset: 0;
-  width: 100vw;
-  height: 100dvh;
+  width: 100%;
+  height: 100%;
   margin: 0;
   border: none;
   border-radius: 0;
@@ -2915,8 +3000,9 @@ button:focus-visible, input:focus-visible, [role="button"]:focus-visible {
 
 .remote-peer-chip {
   position: absolute;
-  bottom: 108px;
-  right: 20px;
+  bottom: calc(max(22px, env(safe-area-inset-bottom)) + 74px);
+  right: clamp(12px, 3vw, 20px);
+  max-width: calc(100% - 24px);
   z-index: 12;
   display: flex;
   align-items: center;
@@ -2931,18 +3017,26 @@ button:focus-visible, input:focus-visible, [role="button"]:focus-visible {
   backdrop-filter: blur(10px);
 }
 
+.remote-peer-chip span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 .remote-peer-chip-avatar {
   width: 28px;
   height: 28px;
   border-radius: 50%;
   object-fit: cover;
+  flex-shrink: 0;
 }
 
 .call-container.video-fullscreen .call-controls-bar {
   position: absolute;
-  bottom: max(26px, env(safe-area-inset-bottom));
+  bottom: max(20px, env(safe-area-inset-bottom));
   left: 0;
   right: 0;
+  padding: 0 16px;
   z-index: 15;
 }
 
@@ -2997,8 +3091,8 @@ button:focus-visible, input:focus-visible, [role="button"]:focus-visible {
 
 .call-avatar-large,
 .call-avatar-voice {
-  width: 112px;
-  height: 112px;
+  width: clamp(80px, 18vmin, 120px);
+  height: clamp(80px, 18vmin, 120px);
   border-radius: 50%;
   object-fit: cover;
   border: 3px solid var(--accent-primary);
@@ -3044,14 +3138,14 @@ button:focus-visible, input:focus-visible, [role="button"]:focus-visible {
   display: flex;
   align-items: center;
   justify-content: center;
-  gap: 18px;
+  gap: clamp(14px, 4vw, 22px);
 }
 
 .call-action-btn,
 .call-hangup-btn {
-  width: 54px;
-  height: 54px;
-  min-height: 54px;
+  width: clamp(48px, 12vw, 56px);
+  height: clamp(48px, 12vw, 56px);
+  min-height: 48px;
   border-radius: 50%;
   border: 1px solid var(--border-subtle);
   background: var(--bg-surface);
@@ -3436,6 +3530,17 @@ button:focus-visible, input:focus-visible, [role="button"]:focus-visible {
 
 [data-theme="dark"] .btn-primary:hover {
   background: var(--accent-secondary);
+}
+
+[data-theme="dark"] .btn-google-oauth {
+  background: #14221d;
+  border-color: var(--border-subtle);
+  color: var(--text-primary);
+}
+
+[data-theme="dark"] .btn-google-oauth:hover:not(:disabled) {
+  background: #1b2d26;
+  border-color: #325045;
 }
 
 [data-theme="dark"] .form-error,
@@ -4272,6 +4377,63 @@ button:focus-visible, input:focus-visible, [role="button"]:focus-visible {
   .form-input {
     font-size: 16px;
     padding: 12px 14px;
+  }
+}
+
+/* ── Mobile & Tablet Calling / Incoming Call Adaptations ── */
+@media (max-width: 600px) {
+  .incoming-call-overlay {
+    top: max(10px, env(safe-area-inset-top));
+    left: 10px;
+    right: 10px;
+  }
+
+  .incoming-call-card {
+    min-width: 0;
+    width: 100%;
+    max-width: none;
+    padding: 12px 14px;
+    gap: 10px;
+  }
+
+  .call-config-hint {
+    font-size: 11px;
+    max-width: 92vw;
+  }
+}
+
+/* ── Landscape / Short Screens (avoid overlap on rotated phones) ── */
+@media (max-height: 560px) {
+  .call-container {
+    padding: 12px 16px;
+  }
+
+  .call-avatar-pulse {
+    margin: 8px 0;
+  }
+
+  .call-avatar-large,
+  .call-avatar-voice {
+    width: 68px;
+    height: 68px;
+  }
+
+  .call-header-overlay {
+    padding: 10px 16px 14px;
+    gap: 4px;
+  }
+
+  .call-config-hint {
+    display: none;
+  }
+
+  .remote-peer-chip {
+    bottom: 76px;
+    right: 12px;
+  }
+
+  .call-container.video-fullscreen .call-controls-bar {
+    bottom: 12px;
   }
 }
 

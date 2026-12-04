@@ -1,7 +1,8 @@
 import { useState, useEffect, useRef } from 'react'
 import { PhoneOff, Mic, MicOff, Video, VideoOff, X } from 'lucide-react'
-import { ZegoUIKitPrebuilt } from '@zegocloud/zego-uikit-prebuilt'
+import type { ZegoUIKitPrebuilt as ZegoUIKitPrebuiltType } from '@zegocloud/zego-uikit-prebuilt'
 import { User, Conversation } from '../types'
+import { api } from '../services/api'
 import { getSocket, emitCallInvite, emitCallCancel, emitCallEnd } from '../services/socket'
 
 interface Props {
@@ -22,9 +23,7 @@ export default function CallModal({
   onClose,
 }: Props) {
   const activeRoomId = (roomId || `mino-${conversation.id}`).replace(/[^a-zA-Z0-9_-]/g, '')
-  const zegoAppId = Number(import.meta.env.VITE_ZEGOCLOUD_APP_ID || 0)
-  const zegoServerSecret = (import.meta.env.VITE_ZEGOCLOUD_SERVER_SECRET || '').trim()
-  const hasZegoConfig = zegoAppId > 0 && zegoServerSecret.length > 0
+  const [callMode, setCallMode] = useState<'loading' | 'zego' | 'fallback'>('loading')
 
   const [callStatus, setCallStatus] = useState<'ringing' | 'connected' | 'declined' | 'ended'>(
     isIncoming ? 'connected' : 'ringing'
@@ -34,7 +33,7 @@ export default function CallModal({
   const [isVideoOff, setIsVideoOff] = useState(false)
 
   const zegoContainerRef = useRef<HTMLDivElement | null>(null)
-  const zegoInstanceRef = useRef<ZegoUIKitPrebuilt | null>(null)
+  const zegoInstanceRef = useRef<ZegoUIKitPrebuiltType | null>(null)
   const localVideoRef = useRef<HTMLVideoElement | null>(null)
   const streamRef = useRef<MediaStream | null>(null)
   const timerRef = useRef<ReturnType<typeof setInterval> | null>(null)
@@ -132,58 +131,84 @@ export default function CallModal({
     }
   }, [activeRoomId, callType, conversation.id, currentUser.id, isIncoming])
 
-  // Initialize ZegoCloud UIKit if keys exist, otherwise local preview fallback
+  // Initialize ZegoCloud UIKit lazily via backend-issued token, or fall back to local preview
   useEffect(() => {
-    if (hasZegoConfig && zegoContainerRef.current) {
-      try {
-        const kitToken = ZegoUIKitPrebuilt.generateKitTokenForTest(
-          zegoAppId,
-          zegoServerSecret,
-          activeRoomId,
-          currentUser.id,
-          currentUser.name || 'User'
-        )
-        const zp = ZegoUIKitPrebuilt.create(kitToken)
-        zegoInstanceRef.current = zp
+    let cancelled = false
 
-        zp.joinRoom({
-          container: zegoContainerRef.current,
-          scenario: {
-            mode: conversation.is_group
-              ? ZegoUIKitPrebuilt.GroupCall
-              : ZegoUIKitPrebuilt.OneONoneCall,
-          },
-          showPreJoinView: false,
-          turnOnMicrophoneWhenJoining: true,
-          turnOnCameraWhenJoining: callType === 'video',
-          showMyCameraToggleButton: true,
-          showMyMicrophoneToggleButton: true,
-          showAudioVideoSettingsButton: true,
-          showScreenSharingButton: callType === 'video',
-          showTextChat: false,
-          showUserList: false,
-          showLeavingView: false,
-          showLeaveRoomConfirmDialog: false,
-          onJoinRoom: () => {
-            if (!isIncoming) {
-              setCallStatus('connected')
-            }
-          },
-          onLeaveRoom: () => {
-            handleHangup()
-          },
-        })
+    async function initZegoCall() {
+      try {
+        const tokenRes = await api.getCallToken(currentUser.id, activeRoomId)
+        if (cancelled) return
+
+        if (tokenRes.configured && tokenRes.appId && tokenRes.token && zegoContainerRef.current) {
+          setCallMode('zego')
+          const { ZegoUIKitPrebuilt } = await import('@zegocloud/zego-uikit-prebuilt')
+          if (cancelled || !zegoContainerRef.current) return
+
+          const kitToken = ZegoUIKitPrebuilt.generateKitTokenForProduction(
+            tokenRes.appId,
+            tokenRes.token,
+            activeRoomId,
+            currentUser.id,
+            currentUser.name || 'User'
+          )
+          const zp = ZegoUIKitPrebuilt.create(kitToken)
+          zegoInstanceRef.current = zp
+
+          const isDesktopOrTablet = typeof window !== 'undefined' && window.innerWidth >= 768
+
+          zp.joinRoom({
+            container: zegoContainerRef.current,
+            scenario: {
+              mode: conversation.is_group
+                ? ZegoUIKitPrebuilt.GroupCall
+                : ZegoUIKitPrebuilt.OneONoneCall,
+            },
+            layout: 'Auto',
+            showPreJoinView: false,
+            turnOnMicrophoneWhenJoining: true,
+            turnOnCameraWhenJoining: callType === 'video',
+            showMyCameraToggleButton: true,
+            showMyMicrophoneToggleButton: true,
+            showAudioVideoSettingsButton: isDesktopOrTablet,
+            showScreenSharingButton: callType === 'video' && isDesktopOrTablet,
+            showTextChat: false,
+            showUserList: false,
+            showLeavingView: false,
+            showLeaveRoomConfirmDialog: false,
+            onJoinRoom: () => {
+              if (!isIncoming) {
+                setCallStatus('connected')
+              }
+            },
+            onLeaveRoom: () => {
+              handleHangup()
+            },
+          })
+          return
+        }
       } catch (err) {
         console.error('ZegoCloud initialization error:', err)
       }
 
-      return () => {
-        cleanupResources()
+      if (!cancelled) {
+        setCallMode('fallback')
       }
     }
 
-    // Fallback preview mode when VITE_ZEGOCLOUD_APP_ID / VITE_ZEGOCLOUD_SERVER_SECRET are not set
+    initZegoCall()
+
+    return () => {
+      cancelled = true
+      cleanupResources()
+    }
+  }, [activeRoomId, callType, conversation.is_group, currentUser.id, currentUser.name, isIncoming])
+
+  // Local media preview fallback when live backend calling is not configured
+  useEffect(() => {
+    if (callMode !== 'fallback') return
     let cancelled = false
+
     async function initLocalPreview() {
       try {
         const localStream = await navigator.mediaDevices.getUserMedia({
@@ -206,9 +231,12 @@ export default function CallModal({
     initLocalPreview()
     return () => {
       cancelled = true
-      cleanupResources()
+      if (streamRef.current) {
+        streamRef.current.getTracks().forEach((t) => t.stop())
+        streamRef.current = null
+      }
     }
-  }, [hasZegoConfig, activeRoomId, callType])
+  }, [callMode, callType])
 
   function toggleMute() {
     if (streamRef.current) {
@@ -234,12 +262,12 @@ export default function CallModal({
     setIsVideoOff((prev) => !prev)
   }
 
-  if (hasZegoConfig) {
+  if (callMode !== 'fallback') {
     return (
       <div className="call-modal-overlay call-fullscreen">
         <div className={`zego-call-shell ${callType === 'video' ? 'video-fullscreen' : ''}`}>
           <div className="zego-call-topbar floating">
-            <span className="call-encryption-badge">
+            <span className="call-encryption-badge zego-call-badge-text">
               {callType === 'video' ? 'Video Call' : 'Voice Call'} · {conversation.name}
             </span>
             <button
@@ -281,7 +309,7 @@ export default function CallModal({
                   : 'Call ended'}
           </span>
           <p className="call-config-hint">
-            Add <code>VITE_ZEGOCLOUD_APP_ID</code> &amp; <code>VITE_ZEGOCLOUD_SERVER_SECRET</code> to enable live ZegoCloud calling.
+            Live calling requires ZegoCloud credentials configured on the backend server.
           </p>
         </div>
 

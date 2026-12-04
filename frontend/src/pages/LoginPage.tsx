@@ -1,13 +1,92 @@
 import { useState, useEffect } from 'react'
+import { useSignIn } from '@clerk/react'
 import { ArrowRight, CheckCheck, MessageCircle, Sparkles, Eye, EyeOff } from 'lucide-react'
 import { api } from '../services/api'
 import { User } from '../types'
 
 interface Props {
   onLogin: (user: User) => void
+  clerkEnabled?: boolean
+  googleSyncing?: boolean
+  googleError?: string
 }
 
-export default function LoginPage({ onLogin }: Props) {
+function GoogleButtonContent({ label }: { label: string }) {
+  return (
+    <>
+      <svg className="google-oauth-icon" viewBox="0 0 24 24" aria-hidden="true">
+        <path
+          fill="#4285F4"
+          d="M23.745 12.27c0-.7-.06-1.4-.19-2.07H12v4.51h6.6c-.29 1.52-1.14 2.82-2.4 3.68v3.05h3.88c2.27-2.09 3.665-5.17 3.665-9.17Z"
+        />
+        <path
+          fill="#34A853"
+          d="M12 24c3.24 0 5.95-1.08 7.93-2.91l-3.88-3.05c-1.08.72-2.45 1.16-4.05 1.16-3.12 0-5.77-2.11-6.72-4.96H1.29v3.14C3.26 21.3 7.31 24 12 24Z"
+        />
+        <path
+          fill="#FBBC05"
+          d="M5.28 14.24c-.24-.72-.38-1.49-.38-2.24s.14-1.52.38-2.24V6.62H1.29C.47 8.24 0 10.06 0 12s.47 3.76 1.29 5.38l3.99-3.14Z"
+        />
+        <path
+          fill="#EA4335"
+          d="M12 4.75c1.77 0 3.35.61 4.6 1.8l3.42-3.42C17.95 1.19 15.24 0 12 0 7.31 0 3.26 2.7 1.29 6.62l3.99 3.14c.95-2.85 3.6-4.96 6.72-4.96Z"
+        />
+      </svg>
+      <span>{label}</span>
+    </>
+  )
+}
+
+function ClerkGoogleButton({
+  disabled,
+  onError,
+}: {
+  disabled?: boolean
+  onError: (msg: string) => void
+}) {
+  const { signIn, fetchStatus } = useSignIn()
+  const [starting, setStarting] = useState(false)
+
+  async function handleGoogleLogin() {
+    if (!signIn || starting || disabled || fetchStatus === 'fetching') return
+    onError('')
+    setStarting(true)
+
+    try {
+      const origin = window.location.origin
+      const { error } = await signIn.sso({
+        strategy: 'oauth_google',
+        redirectUrl: `${origin}/`,
+        redirectCallbackUrl: `${origin}/sso-callback`,
+      })
+      if (error) {
+        onError(error.message || 'Google sign-in failed')
+        setStarting(false)
+      }
+    } catch (err: any) {
+      onError(err?.message || 'Google sign-in failed')
+      setStarting(false)
+    }
+  }
+
+  return (
+    <button
+      type="button"
+      className="btn-google-oauth"
+      onClick={handleGoogleLogin}
+      disabled={disabled || starting || !signIn}
+    >
+      <GoogleButtonContent label={starting || disabled ? 'Connecting with Google…' : 'Continue with Google'} />
+    </button>
+  )
+}
+
+export default function LoginPage({
+  onLogin,
+  clerkEnabled = false,
+  googleSyncing = false,
+  googleError = '',
+}: Props) {
   const [mode, setMode] = useState<'login' | 'signup'>('login')
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
@@ -16,6 +95,10 @@ export default function LoginPage({ onLogin }: Props) {
   const [error, setError] = useState('')
   const [success, setSuccess] = useState('')
   const [showPassword, setShowPassword] = useState(false)
+
+  useEffect(() => {
+    if (googleError) setError(googleError)
+  }, [googleError])
 
   useEffect(() => {
     document.title = mode === 'login'
@@ -154,10 +237,27 @@ export default function LoginPage({ onLogin }: Props) {
             </div>
           </div>
 
-          <button className="btn-primary" type="submit" disabled={loading}>
+          <button className="btn-primary" type="submit" disabled={loading || googleSyncing}>
             {loading ? 'Connecting…' : mode === 'login' ? 'Let’s catch up' : 'Create your account'}<ArrowRight size={18} aria-hidden="true" />
           </button>
         </form>
+
+        <div className="oauth-divider">
+          <span>or</span>
+        </div>
+        {clerkEnabled ? (
+          <ClerkGoogleButton disabled={loading || googleSyncing} onError={setError} />
+        ) : (
+          <button
+            type="button"
+            className="btn-google-oauth"
+            onClick={() =>
+              setError('Set VITE_CLERK_PUBLISHABLE_KEY in your environment variables and restart/redeploy to enable Google Sign-In.')
+            }
+          >
+            <GoogleButtonContent label="Continue with Google" />
+          </button>
+        )}
 
         {/* Security & Privacy Footer */}
         <div className="login-security-badge">

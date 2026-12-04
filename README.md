@@ -115,12 +115,11 @@ mino/
 
 #### Frontend (`frontend/.env`)
 ```env
-VITE_SUPABASE_URL=https://your-project.supabase.co
-VITE_SUPABASE_ANON_KEY=your_anon_key
+VITE_API_URL=http://localhost:5000/api
+VITE_BACKEND_URL=http://localhost:5000
 
-# Optional (for video calls)
-VITE_ZEGOCLOUD_APP_ID=
-VITE_ZEGOCLOUD_SERVER_SECRET=
+# Public Clerk publishable key (safe for browser; keep secret key strictly on backend)
+VITE_CLERK_PUBLISHABLE_KEY=
 ```
 
 #### Backend (`backend/.env`)
@@ -129,6 +128,10 @@ PORT=5000
 SUPABASE_URL=https://your-project.supabase.co
 SUPABASE_ANON_KEY=your_anon_key
 SUPABASE_SERVICE_ROLE_KEY=your_service_role_key
+CLERK_SECRET_KEY=your_clerk_secret_key
+# Optional (for live voice & video calls — keep secret strictly on backend)
+ZEGOCLOUD_APP_ID=
+ZEGOCLOUD_SERVER_SECRET=
 CLIENT_URL=http://localhost:5173
 ```
 
