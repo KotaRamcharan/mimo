@@ -88,11 +88,10 @@ mimo/
 │   │   └── server.ts                    # Express entry point (Port 5000)
 │   ├── package.json
 │   ├── tsconfig.json
-│   ├── .env
-│   └── supabase-schema.sql       # Database schema & idempotent policies
+│   └── .env
 │
 ├── package.json                  # Root workspace runner scripts
-├── supabase-schema.sql           # Database schema & RLS policies
+├── supabase-schema.sql           # Database schema & RLS policies (Single Source of Truth)
 └── README.md
 ```
 

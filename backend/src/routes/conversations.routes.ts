@@ -28,31 +28,48 @@ conversationsRouter.get('/', async (req: Request, res: Response) => {
 
     const convIds = participantRows.map((r) => r.conversation_id)
 
-    // 2. Fetch conversations with participants and messages
-    const { data: convData, error: cErr } = await supabaseAdmin
-      .from('conversations')
-      .select(`
-        id, is_group, group_name, group_image, admin_id, created_at,
-        conversation_participants(user_id),
-        messages(id, content, sender_id, sender_name, message_type, created_at)
-      `)
-      .in('id', convIds)
+    // 2. Fetch conversations, participants with user profiles, and latest messages in parallel
+    const [convRes, participantsRes, latestMsgsRes] = await Promise.all([
+      supabaseAdmin
+        .from('conversations')
+        .select('id, is_group, group_name, group_image, admin_id, created_at')
+        .in('id', convIds),
+      supabaseAdmin
+        .from('conversation_participants')
+        .select('conversation_id, user_id, users(id, name, email, image, is_online)')
+        .in('conversation_id', convIds),
+      supabaseAdmin
+        .from('messages')
+        .select('id, conversation_id, content, sender_id, sender_name, message_type, created_at')
+        .in('conversation_id', convIds)
+        .order('created_at', { ascending: false })
+        .limit(100),
+    ])
 
-    if (cErr) throw cErr
+    if (convRes.error) throw convRes.error
+    if (participantsRes.error) throw participantsRes.error
 
-    // 3. Collect other user details for DMs
-    const allUsersResult = await supabaseAdmin.from('users').select('*')
-    const userMap = new Map((allUsersResult.data || []).map((u) => [u.id, u]))
+    // Group participants by conversation
+    const participantsByConv = new Map<string, any[]>()
+    for (const p of (participantsRes.data || [])) {
+      const list = participantsByConv.get(p.conversation_id) || []
+      list.push(p)
+      participantsByConv.set(p.conversation_id, list)
+    }
 
-    const result = (convData || []).map((conv: any) => {
-      const participants = (conv.conversation_participants || []).map((p: any) => p.user_id)
-      const otherUserId = conv.is_group ? null : participants.find((id: string) => id !== userId)
-      const otherUser = otherUserId ? userMap.get(otherUserId) : null
+    // Map latest message per conversation
+    const latestMsgByConv = new Map<string, any>()
+    for (const m of (latestMsgsRes.data || [])) {
+      if (!latestMsgByConv.has(m.conversation_id)) {
+        latestMsgByConv.set(m.conversation_id, m)
+      }
+    }
 
-      const msgs = conv.messages || []
-      const lastMessage = msgs.length > 0
-        ? msgs.reduce((a: any, b: any) => (new Date(a.created_at) > new Date(b.created_at) ? a : b))
-        : null
+    const result = (convRes.data || []).map((conv: any) => {
+      const parts = participantsByConv.get(conv.id) || []
+      const participantIds = parts.map((p: any) => p.user_id)
+      const otherPart = conv.is_group ? null : parts.find((p: any) => p.user_id !== userId)
+      const otherUser = otherPart?.users
 
       return {
         id: conv.id,
@@ -62,8 +79,8 @@ conversationsRouter.get('/', async (req: Request, res: Response) => {
         name: conv.is_group ? conv.group_name : (otherUser?.name || otherUser?.email?.split('@')[0] || 'User'),
         image: conv.is_group ? conv.group_image : (otherUser?.image || null),
         is_online: otherUser?.is_online || false,
-        participants,
-        last_message: lastMessage,
+        participants: participantIds,
+        last_message: latestMsgByConv.get(conv.id) || null,
       }
     })
 
@@ -100,7 +117,7 @@ conversationsRouter.post('/', async (req: Request, res: Response) => {
       const commonId = (p2 || []).find((r) => ids1.has(r.conversation_id))?.conversation_id
 
       if (commonId) {
-        const { data: existingConv } = await supabaseAdmin.from('conversations').select('*').eq('id', commonId).single()
+        const { data: existingConv } = await supabaseAdmin.from('conversations').select('*').eq('id', commonId).maybeSingle()
         if (existingConv && !existingConv.is_group) {
           targetConv = existingConv
         }
@@ -108,6 +125,25 @@ conversationsRouter.post('/', async (req: Request, res: Response) => {
     }
 
     if (!targetConv) {
+      // Ensure all participants exist in public.users to prevent FK constraint errors
+      for (const uid of allParticipants) {
+        const { data: userExists } = await supabaseAdmin.from('users').select('id').eq('id', uid).maybeSingle()
+        if (!userExists) {
+          const { data: authData } = await supabaseAdmin.auth.admin.getUserById(uid)
+          if (authData?.user) {
+            const userEmail = authData.user.email || ''
+            await supabaseAdmin.from('users').upsert({
+              id: uid,
+              email: userEmail,
+              name: authData.user.user_metadata?.full_name || userEmail.split('@')[0] || 'User',
+              about: 'Hey there! I am using Mimo.',
+              image: `https://api.dicebear.com/7.x/avataaars/svg?seed=${userEmail}`,
+              is_online: true,
+            })
+          }
+        }
+      }
+
       // Create new conversation
       const { data: newConv, error: cErr } = await supabaseAdmin
         .from('conversations')
@@ -117,9 +153,10 @@ conversationsRouter.post('/', async (req: Request, res: Response) => {
           group_image: isGroup ? groupImage : null,
         })
         .select()
-        .single()
+        .maybeSingle()
 
       if (cErr) throw cErr
+      if (!newConv) throw new Error('Failed to create conversation record')
 
       // Add participants
       const rows = allParticipants.map((uid: string) => ({
@@ -135,7 +172,18 @@ conversationsRouter.post('/', async (req: Request, res: Response) => {
 
     // Format conversation with other user info so client receives complete object
     const otherUserId = allParticipants.find((id: string) => id !== user1Id) || allParticipants[1]
-    const { data: otherUser } = await supabaseAdmin.from('users').select('*').eq('id', otherUserId).single()
+    const { data: otherUser } = await supabaseAdmin.from('users').select('*').eq('id', otherUserId).maybeSingle()
+
+    // Fetch latest message if any exists
+    let latestMsg = null
+    const { data: msgData } = await supabaseAdmin
+      .from('messages')
+      .select('*')
+      .eq('conversation_id', targetConv.id)
+      .order('created_at', { ascending: false })
+      .limit(1)
+      .maybeSingle()
+    if (msgData) latestMsg = msgData
 
     const formattedConv = {
       id: targetConv.id,
@@ -146,7 +194,7 @@ conversationsRouter.post('/', async (req: Request, res: Response) => {
       image: targetConv.is_group ? targetConv.group_image : (otherUser?.image || null),
       is_online: otherUser?.is_online || false,
       participants: allParticipants,
-      last_message: null,
+      last_message: latestMsg,
     }
 
     return res.status(200).json({ conversation: formattedConv })

@@ -99,7 +99,7 @@ export function setupSocketHandlers(io: SocketServer) {
             reply_to_id: payload.replyToId || null,
           })
           .select()
-          .single()
+          .maybeSingle()
 
         if (error) throw error
 
@@ -108,9 +108,9 @@ export function setupSocketHandlers(io: SocketServer) {
         if (message.reply_to_id) {
           const { data: replyMsg } = await supabaseAdmin
             .from('messages')
-            .select('id, content, sender_name')
+            .select('id, content, sender_name, message_type')
             .eq('id', message.reply_to_id)
-            .single()
+            .maybeSingle()
           reply = replyMsg
         }
 
@@ -155,11 +155,14 @@ export function setupSocketHandlers(io: SocketServer) {
           if (onlineUsers.has(p.user_id)) {
             await supabaseAdmin
               .from('message_status')
-              .update({ status: 'delivered', delivered_at: new Date().toISOString() })
-              .eq('message_id', message.id)
-              .eq('user_id', p.user_id)
+              .upsert({
+                message_id: message.id,
+                user_id: p.user_id,
+                status: 'delivered',
+                delivered_at: new Date().toISOString(),
+              }, { onConflict: 'message_id,user_id' })
 
-            socket.emit('message:status', {
+            io.to(`conv:${payload.conversationId}`).emit('message:status', {
               messageId: message.id,
               status: 'delivered',
               userId: p.user_id,
@@ -179,11 +182,16 @@ export function setupSocketHandlers(io: SocketServer) {
     }) => {
       if (!messageIds?.length) return
 
+      const rows = messageIds.map((id) => ({
+        message_id: id,
+        user_id: userId,
+        status: 'read',
+        read_at: new Date().toISOString(),
+      }))
+
       await supabaseAdmin
         .from('message_status')
-        .update({ status: 'read', read_at: new Date().toISOString() })
-        .in('message_id', messageIds)
-        .eq('user_id', userId)
+        .upsert(rows, { onConflict: 'message_id,user_id' })
 
       // Reset unread count
       await supabaseAdmin
@@ -192,7 +200,7 @@ export function setupSocketHandlers(io: SocketServer) {
         .eq('conversation_id', conversationId)
         .eq('user_id', userId)
 
-      socket.to(`conv:${conversationId}`).emit('message:status', {
+      io.to(`conv:${conversationId}`).emit('message:status', {
         messageIds,
         status: 'read',
         userId,
@@ -270,7 +278,7 @@ export function setupSocketHandlers(io: SocketServer) {
           .from('messages')
           .select('sender_id, content, created_at')
           .eq('id', messageId)
-          .single()
+          .maybeSingle()
 
         if (!original || original.sender_id !== userId) {
           return ack?.({ success: false, error: 'Unauthorised' })
@@ -292,7 +300,7 @@ export function setupSocketHandlers(io: SocketServer) {
           .update({ content, is_edited: true, edited_at: new Date().toISOString() })
           .eq('id', messageId)
           .select()
-          .single()
+          .maybeSingle()
 
         io.to(`conv:${conversationId}`).emit('message:edited', updated)
         ack?.({ success: true, message: updated })
@@ -312,16 +320,18 @@ export function setupSocketHandlers(io: SocketServer) {
           .from('messages')
           .select('sender_id')
           .eq('id', messageId)
-          .single()
+          .maybeSingle()
 
         if (forEveryone && original?.sender_id !== userId) {
           return ack?.({ success: false, error: 'Only the sender can delete for everyone' })
         }
 
+        // SECURITY & AUDIT: Soft-delete only.
+        // DO NOT delete the row or wipe the content column in the database!
+        // is_deleted is flagged for clients, while original content remains preserved in Supabase.
         await supabaseAdmin.from('messages').update({
           is_deleted: true,
           deleted_for_everyone: forEveryone,
-          content: forEveryone ? '' : undefined,
         }).eq('id', messageId)
 
         if (forEveryone) {

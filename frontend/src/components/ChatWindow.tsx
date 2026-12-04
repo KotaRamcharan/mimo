@@ -34,6 +34,9 @@ function generateClientId(): string {
   return `${Date.now()}-${Math.random().toString(36).slice(2)}`
 }
 
+// In-memory conversation messages cache for instant (0ms) chat switching
+const conversationMessagesCache = new Map<string, Message[]>()
+
 export default function ChatWindow({ conversation, currentUser, onBack }: Props) {
   const [messages, setMessages] = useState<Message[]>([])
   const [loading, setLoading] = useState(true)
@@ -82,18 +85,29 @@ export default function ChatWindow({ conversation, currentUser, onBack }: Props)
     }
   }, [inputText, conversation.id, editingMessage])
 
-  // ── Load messages ────────────────────────────────────────
+  // ── Load messages with instant cache ─────────────────────
   useEffect(() => {
-    setLoading(true)
-    setMessages([])
     setReplyTo(null)
     setEditingMessage(null)
     setSearchQuery('')
     setShowSearch(false)
 
+    // Instant display from cache if available (0ms delay!)
+    const cached = conversationMessagesCache.get(conversation.id)
+    if (cached && cached.length > 0) {
+      setMessages(cached)
+      setLoading(false)
+      const pinned = cached.find((m) => (m as any).is_pinned)
+      if (pinned) setPinnedMessage(pinned)
+    } else {
+      setMessages([])
+      setLoading(true)
+    }
+
     api.getMessages(conversation.id)
       .then((msgs) => {
         setMessages(msgs)
+        conversationMessagesCache.set(conversation.id, msgs)
         const pinned = msgs.find((m) => (m as any).is_pinned)
         if (pinned) setPinnedMessage(pinned)
       })
@@ -166,13 +180,15 @@ export default function ChatWindow({ conversation, currentUser, onBack }: Props)
     }, []),
   })
 
-  // Mark all visible messages as read
+  // Mark all visible received messages as read
   useEffect(() => {
     const unread = messages
       .filter((m) => m.sender_id !== currentUser.id && m.status !== 'read')
       .map((m) => m.id)
-    if (unread.length) markRead(conversation.id, unread)
-  }, [messages.length, conversation.id])
+    if (unread.length) {
+      markRead(conversation.id, unread)
+    }
+  }, [messages, conversation.id, currentUser.id, markRead])
 
   // ── Send text ────────────────────────────────────────────
   async function handleSend() {
@@ -203,7 +219,12 @@ export default function ChatWindow({ conversation, currentUser, onBack }: Props)
       message_type: 'text',
       status: 'pending',
       reply_to_id: replyTo?.id || null,
-      reply_to: replyTo ? { id: replyTo.id, content: replyTo.content, sender_name: replyTo.sender_name } : null,
+      reply_to: replyTo ? {
+        id: replyTo.id,
+        content: replyTo.content,
+        sender_name: replyTo.sender_name,
+        message_type: replyTo.message_type,
+      } : null,
       reactions: [],
       created_at: new Date().toISOString(),
     }
@@ -633,29 +654,70 @@ export default function ChatWindow({ conversation, currentUser, onBack }: Props)
       </div>
 
       {/* Reply / Edit banner */}
-      {(replyTo || editingMessage) && (
-        <div className="reply-edit-banner">
-          <div className="reply-edit-info">
-            <span className="reply-edit-label">
-              {editingMessage ? 'Editing message' : `Replying to ${replyTo?.sender_name || 'message'}`}
-            </span>
-            <span className="reply-edit-content">
-              {(editingMessage || replyTo)?.content.slice(0, 60)}
-              {((editingMessage || replyTo)?.content?.length ?? 0) > 60 ? '…' : ''}
-            </span>
+      {(replyTo || editingMessage) && (() => {
+        const target = editingMessage || replyTo
+        const content = target?.content || ''
+        const isImg =
+          target?.message_type === 'image' ||
+          /\.(jpeg|jpg|gif|png|webp|svg)($|\?)/i.test(content) ||
+          content.includes('/storage/v1/object/public/media/') ||
+          content.startsWith('data:image/')
+
+        const isVid =
+          target?.message_type === 'video' ||
+          /\.(mp4|webm|mov)($|\?)/i.test(content)
+
+        const isAud =
+          target?.message_type === 'audio' ||
+          target?.message_type === 'voice'
+
+        return (
+          <div className="reply-edit-banner">
+            <div className="reply-edit-left">
+              {isImg && (
+                <img
+                  src={content}
+                  alt="Preview"
+                  className="reply-edit-thumbnail"
+                  onError={(e) => {
+                    (e.target as HTMLElement).style.display = 'none'
+                  }}
+                />
+              )}
+              <div className="reply-edit-info">
+                <span className="reply-edit-label">
+                  {editingMessage ? 'Editing message' : `Replying to ${replyTo?.sender_name || 'message'}`}
+                </span>
+                <span className="reply-edit-content">
+                  {isImg ? (
+                    '📷 Photo'
+                  ) : isVid ? (
+                    '🎥 Video'
+                  ) : isAud ? (
+                    '🎤 Voice message'
+                  ) : (
+                    <>
+                      {content.slice(0, 60)}
+                      {content.length > 60 ? '…' : ''}
+                    </>
+                  )}
+                </span>
+              </div>
+            </div>
+            <button
+              className="reply-edit-cancel"
+              onClick={() => {
+                setReplyTo(null)
+                setEditingMessage(null)
+                setInputText('')
+              }}
+              aria-label="Cancel"
+            >
+              <X size={16} aria-hidden="true" />
+            </button>
           </div>
-          <button
-            className="reply-edit-cancel"
-            onClick={() => {
-              setReplyTo(null)
-              setEditingMessage(null)
-              setInputText('')
-            }}
-          >
-            <X size={16} aria-hidden="true" />
-          </button>
-        </div>
-      )}
+        )
+      })()}
 
       {/* Input or Voice Recording Bar */}
       {isRecording ? (

@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useState, memo } from 'react'
 import { Check, CheckCheck, FileText, Download, Star, Smile, Reply, MoreVertical, Pin, Pencil, Copy, Trash2 } from 'lucide-react'
 import { Message, User, Reaction } from '../types'
 import VoicePlayer from './VoicePlayer'
@@ -52,7 +52,7 @@ function renderFormattedText(text: string) {
   })
 }
 
-export default function MessageBubble({
+function MessageBubble({
   message,
   currentUser,
   onReply,
@@ -91,18 +91,66 @@ export default function MessageBubble({
   const myReaction = message.reactions?.find((r) => r.user_id === currentUser.id)?.emoji
 
   return (
-    <div className={`message-bubble-wrapper ${isSent ? 'sent' : 'received'}`}>
+    <div id={`msg-${message.id}`} className={`message-bubble-wrapper ${isSent ? 'sent' : 'received'}`}>
       <div
         className={`message-bubble ${isSent ? 'sent' : 'received'}${message.is_edited ? ' edited' : ''}`}
         onContextMenu={handleLongPress}
       >
         {/* Reply context */}
-        {message.reply_to && (
-          <div className="message-reply-context">
-            <div className="reply-context-name">{message.reply_to.sender_name || 'Message'}</div>
-            <div className="reply-context-text">{message.reply_to.content?.slice(0, 80)}</div>
-          </div>
-        )}
+        {message.reply_to && (() => {
+          const content = message.reply_to.content || ''
+          const isImg =
+            message.reply_to.message_type === 'image' ||
+            /\.(jpeg|jpg|gif|png|webp|svg)($|\?)/i.test(content) ||
+            content.includes('/storage/v1/object/public/media/') ||
+            content.startsWith('data:image/')
+
+          const isVid =
+            message.reply_to.message_type === 'video' ||
+            /\.(mp4|webm|mov)($|\?)/i.test(content)
+
+          const isAud =
+            message.reply_to.message_type === 'audio' ||
+            message.reply_to.message_type === 'voice'
+
+          return (
+            <div
+              className="message-reply-context"
+              onClick={() => {
+                if (message.reply_to?.id) {
+                  document.getElementById(`msg-${message.reply_to.id}`)?.scrollIntoView({
+                    behavior: 'smooth',
+                    block: 'center',
+                  })
+                }
+              }}
+              title="Click to jump to message"
+            >
+              <div className="reply-context-info">
+                <span className="reply-context-name">{message.reply_to.sender_name || 'Message'}</span>
+                {isImg ? (
+                  <span className="reply-context-media-label">📷 Photo</span>
+                ) : isVid ? (
+                  <span className="reply-context-media-label">🎥 Video</span>
+                ) : isAud ? (
+                  <span className="reply-context-media-label">🎤 Voice message</span>
+                ) : (
+                  <span className="reply-context-text">{content.slice(0, 80)}</span>
+                )}
+              </div>
+              {isImg && (
+                <img
+                  src={content}
+                  alt="Photo preview"
+                  className="reply-context-thumbnail"
+                  onError={(e) => {
+                    (e.target as HTMLElement).style.display = 'none'
+                  }}
+                />
+              )}
+            </div>
+          )
+        })()}
 
         {/* Sender name in groups */}
         {!isSent && message.sender_name && (
@@ -239,3 +287,5 @@ export default function MessageBubble({
     </div>
   )
 }
+
+export default memo(MessageBubble)

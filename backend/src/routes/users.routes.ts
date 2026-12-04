@@ -75,14 +75,38 @@ usersRouter.put('/profile', async (req: Request, res: Response) => {
     if (about !== undefined) updateData.about = about
     if (image !== undefined) updateData.image = image
 
-    const { data: updatedUser, error: uErr } = await supabaseAdmin
+    let { data: updatedUser, error: uErr } = await supabaseAdmin
       .from('users')
       .update(updateData)
       .eq('id', id)
       .select()
-      .single()
+      .maybeSingle()
 
     if (uErr) throw uErr
+
+    // If user record wasn't found in public.users, auto-sync and upsert
+    if (!updatedUser) {
+      const { data: authData } = await supabaseAdmin.auth.admin.getUserById(id)
+      const userEmail = authData?.user?.email || ''
+      const fallbackName = name || authData?.user?.user_metadata?.full_name || userEmail.split('@')[0] || 'User'
+
+      const { data: upsertedUser, error: upErr } = await supabaseAdmin
+        .from('users')
+        .upsert({
+          id,
+          email: userEmail,
+          name: fallbackName,
+          about: about || 'Hey there! I am using Mimo.',
+          image: image || `https://api.dicebear.com/7.x/avataaars/svg?seed=${userEmail || id}`,
+          is_online: true,
+          ...updateData,
+        })
+        .select()
+        .maybeSingle()
+
+      if (upErr) throw upErr
+      updatedUser = upsertedUser
+    }
 
     // Update settings if provided
     if (settings) {

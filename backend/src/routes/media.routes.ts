@@ -19,8 +19,15 @@ mediaRouter.post('/', async (req: Request, res: Response) => {
     const cleanBase64 = base64Data.replace(/^data:[^;]+;base64,/, '')
     const buffer = Buffer.from(cleanBase64, 'base64')
 
-    const cleanName = fileName.replace(/[^a-zA-Z0-9.-]/g, '_')
-    const storagePath = `${userId || 'anon'}/${Date.now()}_${cleanName}`
+    // SECURITY: Limit maximum upload size to 25MB to prevent memory exhaustion / DoS
+    const MAX_FILE_SIZE = 25 * 1024 * 1024
+    if (buffer.length > MAX_FILE_SIZE) {
+      return res.status(413).json({ error: 'File size exceeds maximum allowed limit (25MB)' })
+    }
+
+    // Sanitize file name to prevent path traversal or special characters
+    const cleanName = fileName.replace(/[^a-zA-Z0-9._-]/g, '_')
+    const storagePath = `${userId ? userId.replace(/[^a-zA-Z0-9-]/g, '') : 'anon'}/${Date.now()}_${cleanName}`
 
     const { error: uploadError } = await supabaseAdmin.storage
       .from('media')
