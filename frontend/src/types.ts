@@ -46,7 +46,7 @@ export interface Message {
   message_type: MessageType
   status?: MessageStatus          // for sent messages
   reply_to_id?: string | null
-  reply_to?: Pick<Message, 'id' | 'content' | 'sender_name'> | null
+  reply_to?: Pick<Message, 'id' | 'content' | 'sender_name' | 'message_type'> | null
   forwarded_from_id?: string | null
   forward_count?: number
   is_edited?: boolean

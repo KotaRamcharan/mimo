@@ -1,7 +1,16 @@
 import dotenv from 'dotenv'
+import path from 'path'
+import { fileURLToPath } from 'url'
 import { createClient } from '@supabase/supabase-js'
 
+// Try loading .env from current directory, backend directory, and module parent directory
 dotenv.config()
+try {
+  const __filename = fileURLToPath(import.meta.url)
+  const __dirname = path.dirname(__filename)
+  dotenv.config({ path: path.resolve(__dirname, '../.env') })
+  dotenv.config({ path: path.resolve(process.cwd(), 'backend/.env') })
+} catch {}
 
 export const PORT = process.env.PORT || 5000
 export const SUPABASE_URL = process.env.SUPABASE_URL || ''
@@ -13,7 +22,7 @@ if (!SUPABASE_URL || !SUPABASE_SERVICE_ROLE_KEY) {
   console.warn('⚠️ Warning: SUPABASE_URL or SUPABASE_SERVICE_ROLE_KEY is not set in environment variables.')
 }
 
-// Admin client bypasses RLS policies cleanly
+// Admin client bypasses RLS policies cleanly with service role key
 export const supabaseAdmin = createClient(
   SUPABASE_URL || 'https://placeholder.supabase.co',
   SUPABASE_SERVICE_ROLE_KEY || 'placeholder_service_role_key',

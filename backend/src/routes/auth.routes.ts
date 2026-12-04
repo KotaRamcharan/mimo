@@ -18,15 +18,48 @@ authRouter.post('/login', async (req: Request, res: Response) => {
 
     if (error) {
       // Check if user exists in public.users
-      const { data: profile } = await supabaseAdmin.from('users').select('*').eq('email', email).single()
+      const { data: profile } = await supabaseAdmin.from('users').select('*').eq('email', email).maybeSingle()
       if (profile) {
         return res.json({ user: profile })
       }
       return res.status(401).json({ error: error.message })
     }
 
-    // Get user profile
-    const { data: profile } = await supabaseAdmin.from('users').select('*').eq('id', data.user.id).single()
+    // Get user profile or auto-sync if missing from public.users
+    let { data: profile } = await supabaseAdmin.from('users').select('*').eq('id', data.user.id).maybeSingle()
+    if (!profile) {
+      const fallbackName = data.user.user_metadata?.full_name || email.split('@')[0]
+      const newProfile = {
+        id: data.user.id,
+        email,
+        name: fallbackName,
+        about: 'Hey there! I am using Mimo.',
+        image: `https://api.dicebear.com/7.x/avataaars/svg?seed=${email}`,
+        is_online: true,
+      }
+      await supabaseAdmin.from('users').upsert(newProfile)
+      profile = newProfile
+    }
+
+    // Ensure default settings exist for user
+    const { data: existingSettings } = await supabaseAdmin.from('user_settings').select('user_id').eq('user_id', data.user.id).maybeSingle()
+    if (!existingSettings) {
+      await supabaseAdmin.from('user_settings').upsert({
+        user_id: data.user.id,
+        last_seen_visibility: 'everyone',
+        online_visibility: 'everyone',
+        profile_photo_visibility: 'everyone',
+        about_visibility: 'everyone',
+        read_receipts: true,
+        groups_add_permission: 'everyone',
+        theme: 'system',
+        font_size: 'medium',
+        language: 'en',
+        notifications_enabled: true,
+        notification_tone: 'default',
+        updated_at: new Date().toISOString(),
+      })
+    }
 
     return res.json({ user: profile || data.user })
   } catch (err: any) {
